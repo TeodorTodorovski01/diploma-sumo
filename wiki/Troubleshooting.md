@@ -50,7 +50,7 @@ Use a headless run if only output files are needed.
 ## Route generation fails or requested count differs
 
 The generator validates passenger routes against the selected network and
-checks that the generated vehicle count matches `--vehicles`. Confirm the
+checks that the generated vehicle count matches `--vehicles` (with `--demand census`, at least 95% of trips must be routable). Confirm the
 selected network file exists and SUMO can read it. Large scenarios and full
 Skopje networks can take longer to generate.
 

@@ -15,7 +15,10 @@ insert a temporary stopped-vehicle blockage, and launches the controller.
 | Option | Default | Meaning |
 |---|---:|---|
 | `--map {centar,skopje,skopjelite}` | `centar` | Selects network/config files. `centar` uses the preconfigured ambulance trip; the other two generate one. |
-| `--vehicles N` | `1200` | Number of passenger vehicles requested from `randomTrips.py`; must be greater than zero. The script verifies the generated count. |
+| `--vehicles N` | `1200` (random) / from statistics (census) | Number of passenger vehicles; must be greater than zero. With `--demand random` the script verifies the generated count; with `--demand census` up to 5% of trips may be dropped if they cannot be routed. |
+| `--demand {random,census}` | `random` | `random`: `randomTrips.py` on any road at a constant rate. `census`: trips between the 10 City of Skopje municipalities from official statistics (Census 2021 car-driver commuters, 2024 enterprises), a gravity model, an hourly profile and gateway traffic; Skopje maps only. See `centar/demand.py` and `reports/Skopje realistic traffic demand.pdf`. |
+| `--start-hour H` | `8` | Census demand only: clock time at simulation second 0. Sets the hourly profile (how many cars) and travel direction (home→work in the morning, work→home in the afternoon). |
+| `--demand-scale X` | `1` | Census demand only, when `--vehicles` is not given: multiplies the statistics-based vehicle count (for example `0.5` for a lighter test run). |
 | `--duration SECONDS` | `1800` | End of passenger-trip generation and controller simulation limit. Must exceed ambulance departure. |
 | `--ambulance-from EDGE_ID` | random | Skopje start edge ID; must be supplied with `--ambulance-to`. |
 | `--ambulance-to EDGE_ID` | random | Skopje destination edge ID; must be supplied with `--ambulance-from`. |

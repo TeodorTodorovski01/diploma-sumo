@@ -82,6 +82,22 @@ python centar/scenario.py --map skopje \
   --ambulance-depart 120 --accident-probability 0
 ```
 
+For realistic traffic from official Skopje statistics instead of random trips
+(trips between municipalities by Census commuters and jobs, with an hourly
+profile), add `--demand census --start-hour 8`; the vehicle count then comes
+from the statistics unless `--vehicles` is given. See
+[the method PDF](reports/Skopje%20realistic%20traffic%20demand.pdf).
+
+> **TODO: add toll road numbers for traffic coming into the city.** The census
+> demand only knows Skopje residents. People driving in from other towns are
+> currently a guessed share (`EXTERNAL_SHARE = 0.15` in `centar/demand.py`),
+> spread evenly over the border roads. Vehicle counts from the motorway toll
+> stations around Skopje (A1 toward Kumanovo/Veles, A2 toward Tetovo, A4),
+> together with the state-roads TDPS counters, should replace that guess: they
+> give how many vehicles enter and leave on each approach, by hour and vehicle
+> type. Use them to set the inflow at each gateway, the hourly profile
+> (`HOURLY_PROFILE`), and the external share.
+
 Coordinates are specified as `LAT LON`, in that order. Both start and
 destination must be specified together. Edge-ID inputs can be used instead:
 `--ambulance-from EDGE_ID --ambulance-to EDGE_ID`.
@@ -126,6 +142,7 @@ centar/
   smart_city.py           Per-road occupancy/waiting metric aggregation
   search_defaults.py      Search-defaults load/save, shared validators and JSON writer
   search_defaults.json    Shared default route-search settings
+  demand.py               Census-based demand (--demand census)
   route_pdf.py             Route and runtime-comparison PDF generation
   make_amb.py              Standalone random long-route generator
   run.sumocfg, net.net.xml Central-area SUMO config and road network
@@ -137,6 +154,7 @@ skopje/
   net.net.xml.gz            Full Skopje network
   skopjelite.net.xml        Skopje Lite network used for training
   *.sumocfg                 SUMO configurations
+  demand/                   Census demand inputs: zones.csv, municipalities.geojson
 tests/
   test_training.py         Focused training-checkpoint tests
   test_smart_city.py       Traffic metric and heat-map PDF tests

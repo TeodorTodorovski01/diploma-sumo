@@ -9,6 +9,11 @@ free import library.
 
 ## `centar/scenario.py`
 
+`AMBULANCE_SPEED_FACTOR` (`1.15`) sets the ambulance's top speed to 115% of
+each street's speed limit; it is written into the generated `amb` vType with
+`speedDev="0"`, matched by hand in `centar/amb.rou.xml`, and imported by
+`control.py` for the A* speed estimate.
+
 `MAPS` maps each `--map` name to its folder, network file, and SUMO config;
 add a line there to support a new map. `PRECONFIGURED_AMBULANCE_MAP`
 (`centar`) is the one map that uses the fixed `centar/amb.rou.xml` trip.
@@ -41,13 +46,29 @@ parsing and `traci.start()` happen before these definitions are reached.
 | `run_once()` | Executes one simulation, samples city-wide edge occupancy/waiting metrics, tracks traversed ambulance edges, collects trip measurements, periodically replans, performs optional signal priority, and writes a route PDF if the ambulance traveled over recorded roads. |
 
 Tunable controller constants sit in the "settings you may want to change"
-block at the top of `control.py`: `AMB` (`amb0`), `AMBULANCE_SPEED_FACTOR`
-(`1.3`, used for the A* speed estimate), `PREEMPT_DISTANCE`,
+block at the top of `control.py`: `AMB` (`amb0`), `PREEMPT_DISTANCE`,
 `PREEMPT_GREEN_SECONDS`, `SMART_CITY_SAMPLE_INTERVAL` (30 s, or the replan
 interval when larger), `AUTO_TLS_PENALTY_NO_PREEMPT` (15 s), the GUI slow-down
 time and pause, and `QUEUE_REPORT_EVERY`. `REPLAN`, `TLS_PENALTY`,
 `SEARCH_ALGORITHM`, and `ASTAR_HEURISTIC_WEIGHT` come from parsed CLI options
 and/or search defaults.
+
+## `centar/demand.py`
+
+Census-based passenger demand for `--demand census`. Data lives in
+`skopje/demand/zones.csv` (official statistics per municipality, editable) and
+`skopje/demand/municipalities.geojson` (OpenStreetMap boundaries, ODbL). The
+"assumptions you may want to change" block at the top holds the staff per
+enterprise size class, gravity `GRAVITY_BETA_PER_KM`, `CAR_TRIPS_PER_COMMUTER`,
+`EXTERNAL_SHARE`, road-speed limits for trip ends and gateways, the
+`HOURLY_PROFILE` (temporary proxy until TDPS counts are available) and
+`home_to_work_share(hour)`.
+
+| Function | What it does |
+|---|---|
+| `load_zones()` | Reads statistics and boundaries; productions = car-driver commuters, attractions = estimated jobs. |
+| `daily_car_trips(zones)`, `window_share(start_hour, duration)`, `realistic_vehicle_count(start_hour, duration, scale=1)` | Statistics-based number of cars departing in the simulated window. |
+| `generate_trips(net, trips_file, vehicles, duration, start_hour, seed) -> dict` | Assigns roads to municipalities, finds border gateways, builds a doubly-constrained gravity matrix, samples departure times and directions by clock hour, and writes sorted `<trip>`s (routed afterwards with `duarouter`). Returns a summary. |
 
 ## `centar/smart_city.py`
 

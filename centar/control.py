@@ -16,11 +16,11 @@ from route_pdf import write_route_pdf
 from search_defaults import (
     load_search_defaults, non_negative_float, positive_float,
 )
+from scenario import AMBULANCE_SPEED_FACTOR  # 115% of the speed limit
 from smart_city import EdgeTrafficMetric, collect_smart_city_metrics
 
 # ---------- settings you may want to change ----------
 AMB = "amb0"                      # vehicle ID of the ambulance in the route files
-AMBULANCE_SPEED_FACTOR = 1.3      # must match speedFactor of the "amb" vType
 PREEMPT_DISTANCE = 120            # [m] request green when a signal is this close
 PREEMPT_GREEN_SECONDS = 5         # [s] how long a requested green is held
 SMART_CITY_SAMPLE_INTERVAL = 30.0  # [s] heat-map sampling (never below the replan interval)

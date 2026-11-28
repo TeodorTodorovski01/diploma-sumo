@@ -64,7 +64,7 @@ attributes:
 | Element/attribute | Meaning in this project |
 |---|---|
 | `<routes>` | Root element for vehicle types and trip/vehicle definitions. |
-| `<vType id="amb" ...>` | Declares the ambulance's vehicle type. `vClass="emergency"` selects emergency-vehicle access; `guiShape` and `color` affect the GUI. `speedFactor="1.3"` is used in the generated type. |
+| `<vType id="amb" ...>` | Declares the ambulance's vehicle type. `vClass="emergency"` selects emergency-vehicle access; `guiShape` and `color` affect the GUI. `speedFactor="1.15"` with `speedDev="0"` caps the ambulance at exactly 115% of each street's speed limit (`AMBULANCE_SPEED_FACTOR` in `scenario.py`). |
 | `<param key="has.bluelight.device" value="true"/>` | SUMO vehicle parameter declaring the blue-light device. |
 | `<trip ...>` | SUMO trip definition with `id`, `type`, `depart`, `from`, and `to`; SUMO can calculate its route. Used by the central-area route. |
 | `<vehicle ...>` | Explicit vehicle definition; generated ambulance includes `id="amb0"`, `type="amb"`, and `depart`. |

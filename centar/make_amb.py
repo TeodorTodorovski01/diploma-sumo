@@ -12,7 +12,7 @@ a, b, cost = best
 print("amb:", a.getID(), "->", b.getID(), "~", round(cost), "s")
 with open("amb.rou.xml", "w") as f:
     f.write(f'''<routes>
-  <vType id="amb" vClass="emergency" guiShape="emergency" speedFactor="1.3" color="1,0,0">
+  <vType id="amb" vClass="emergency" guiShape="emergency" speedFactor="1.15" speedDev="0" color="1,0,0">
     <param key="has.bluelight.device" value="true"/>
   </vType>
   <trip id="amb0" type="amb" depart="300" from="{a.getID()}" to="{b.getID()}"/>

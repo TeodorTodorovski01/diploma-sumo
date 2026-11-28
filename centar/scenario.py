@@ -2,6 +2,7 @@
 
 Example:
     python scenario.py --map skopje --vehicles 1200 --accident-probability 20 --gui
+    python scenario.py --map skopjelite --demand census --start-hour 8 --gui
 """
 
 import argparse
@@ -31,6 +32,9 @@ MAPS = {
 # Only this map uses its fixed ambulance trip (centar/amb.rou.xml); the others
 # get a generated route that the --ambulance-* options control.
 PRECONFIGURED_AMBULANCE_MAP = "centar"
+# Ambulance top speed = 115% of each street's speed limit (speedDev 0 keeps it exact).
+# centar/amb.rou.xml has the same values written by hand.
+AMBULANCE_SPEED_FACTOR = 1.15
 
 
 def find_sumo_tools() -> Path:
@@ -251,7 +255,8 @@ def generate_ambulance_route(
         "id": "amb",
         "vClass": "emergency",
         "guiShape": "emergency",
-        "speedFactor": "1.3",
+        "speedFactor": f"{AMBULANCE_SPEED_FACTOR:g}",
+        "speedDev": "0",
         "color": "1,0,0",
     })
     vehicle = ET.SubElement(routes, "vehicle", {
@@ -287,8 +292,24 @@ def parse_args() -> argparse.Namespace:
         "--map", choices=tuple(MAPS), default="centar",
         help="road network to simulate (default: centar)",
     )
-    parser.add_argument("--vehicles", type=int, default=1200,
-                        help="number of passenger vehicles to generate (default: 1200)")
+    parser.add_argument("--vehicles", type=int,
+                        help="number of passenger vehicles to generate (default: 1200 with "
+                             "--demand random; from official statistics with --demand census)")
+    parser.add_argument(
+        "--demand", choices=("random", "census"), default="random",
+        help="random: SUMO randomTrips on any road; census: trips between Skopje "
+             "municipalities from Census/enterprise statistics (Skopje maps only)",
+    )
+    parser.add_argument(
+        "--start-hour", type=float, default=8,
+        help="clock time at simulation second 0, used by --demand census for the "
+             "hourly profile and travel direction (default: 8)",
+    )
+    parser.add_argument(
+        "--demand-scale", type=positive_float, default=1.0,
+        help="multiplier on the statistics-based vehicle count of --demand census "
+             "when --vehicles is not given (default: 1)",
+    )
     parser.add_argument("--duration", type=positive_float, default=1800,
                         help="traffic generation and maximum simulation time in seconds (default: 1800)")
     parser.add_argument(
@@ -377,8 +398,14 @@ def parse_args() -> argparse.Namespace:
                               help="keep normal traffic-light cycles")
     options = parser.parse_args()
 
-    if options.vehicles <= 0:
+    if options.vehicles is None and options.demand == "random":
+        options.vehicles = 1200
+    if options.vehicles is not None and options.vehicles <= 0:
         parser.error("--vehicles must be greater than zero")
+    if not 0 <= options.start_hour < 24:
+        parser.error("--start-hour must be from 0 to below 24")
+    if options.demand == "census" and options.map == PRECONFIGURED_AMBULANCE_MAP:
+        parser.error(f"--demand census needs a Skopje map, not --map {options.map}")
     if options.duration <= options.ambulance_depart:
         parser.error("--duration must exceed --ambulance-depart")
     edge_options_set = (
@@ -488,7 +515,8 @@ def run_map_time_comparison(options: argparse.Namespace) -> None:
         elapsed_by_map,
         ambulance_trip_times,
         {
-            "Passenger vehicles": str(options.vehicles),
+            "Passenger vehicles": str(options.vehicles or "from statistics"),
+            "Demand model": options.demand,
             "Simulation duration": f"{options.duration:g} s",
             "Seed": str(options.seed),
         },
@@ -538,37 +566,61 @@ def main() -> None:
     tripinfo_file = output_dir / "tripinfo.xml"
     network_file = map_dir / network_name
     config_file = map_dir / config_name
-    random_trips = tools_dir / "randomTrips.py"
-    period = options.duration / options.vehicles
-    passenger_generation_end = options.duration - period / 2
-
-    subprocess.run([
-        sys.executable, str(random_trips),
-        "-n", str(network_file),
-        "-o", str(trips_file),
-        "-r", str(routes_file),
-        "-s", str(options.seed),
-        "-b", "0",
-        "-e", str(passenger_generation_end),
-        "-p", str(period),
-        "--vehicle-class", "passenger",
-        "--validate",
-    ], cwd=map_dir, env=child_env, check=True)
-
-    route_root = ET.parse(routes_file).getroot()
-    generated_count = sum(vehicle.tag == "vehicle" for vehicle in route_root)
-    if generated_count != options.vehicles:
-        raise RuntimeError(
-            f"SUMO generated {generated_count} vehicles; requested {options.vehicles}."
-        )
+    census_demand = options.demand == "census"
+    if options.vehicles is None:  # census demand without an explicit count
+        from demand import realistic_vehicle_count
+        options.vehicles = realistic_vehicle_count(
+            options.start_hour, options.duration, options.demand_scale)
 
     add_blockage = (
         random.Random(options.seed + 1).random() < options.accident_probability / 100
     )
     net = None
-    if own_ambulance_route or add_blockage:
+    if own_ambulance_route or add_blockage or census_demand:
         import sumolib  # reading a big network is slow, so it is read only once
         net = sumolib.net.readNet(str(network_file))
+
+    if census_demand:
+        from demand import generate_trips
+        summary = generate_trips(net, trips_file, options.vehicles, options.duration,
+                                 options.start_hour, options.seed)
+        print(
+            f"Census demand from {options.start_hour:g}:00: {summary['internal']} trips "
+            f"between municipalities, {summary['from outside']} entering and "
+            f"{summary['to outside']} leaving through "
+            f"{sum(summary['gateways'])} border roads."
+        )
+        subprocess.run([
+            "duarouter", "-n", str(network_file), "-r", str(trips_file),
+            "-o", str(routes_file), "--seed", str(options.seed),
+            "--ignore-errors", "--no-step-log", "--no-warnings",
+        ], cwd=map_dir, env=child_env, check=True)
+    else:
+        period = options.duration / options.vehicles
+        subprocess.run([
+            sys.executable, str(tools_dir / "randomTrips.py"),
+            "-n", str(network_file),
+            "-o", str(trips_file),
+            "-r", str(routes_file),
+            "-s", str(options.seed),
+            "-b", "0",
+            "-e", str(options.duration - period / 2),
+            "-p", str(period),
+            "--vehicle-class", "passenger",
+            "--validate",
+        ], cwd=map_dir, env=child_env, check=True)
+
+    route_root = ET.parse(routes_file).getroot()
+    generated_count = sum(vehicle.tag == "vehicle" for vehicle in route_root)
+    if census_demand:
+        # A few trips can fall on roads with no connection; duarouter drops those.
+        if generated_count < 0.95 * options.vehicles:
+            raise RuntimeError(
+                f"Only {generated_count} of {options.vehicles} census trips could be routed.")
+    elif generated_count != options.vehicles:
+        raise RuntimeError(
+            f"SUMO generated {generated_count} vehicles; requested {options.vehicles}."
+        )
 
     source_id = destination_id = None
     if own_ambulance_route:
@@ -628,7 +680,10 @@ def main() -> None:
     scenario_parameters = {
         "Map": options.map.title(),
         "Run mode": "GUI" if options.gui else "Headless",
-        "Passenger vehicles": str(options.vehicles),
+        "Passenger vehicles": str(generated_count),
+        "Demand model": (
+            f"census, from {options.start_hour:g}:00" if census_demand else "random"),
+        "Ambulance speed": f"{AMBULANCE_SPEED_FACTOR:.0%} of speed limit",
         "Duration": f"{options.duration:g} s",
         "Seed": str(options.seed),
         "Ambulance departure": f"{options.ambulance_depart:g} s",
