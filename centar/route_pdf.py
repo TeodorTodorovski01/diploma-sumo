@@ -9,6 +9,29 @@ from matplotlib.figure import Figure
 from smart_city import EdgeTrafficMetric
 
 TABLE_MAX_PAGE_HEIGHT = 0.16
+# Colors used in every PDF (route, background roads, table and footer text).
+ROUTE_COLOR, ROUTE_OUTLINE_COLOR = "#00a651", "#064e3b"
+ROAD_COLOR = "#d0d5dd"
+HEADER_FILL, CELL_FILL, CELL_EDGE = "#e4e7ec", "#ffffff", "#98a2b3"
+NOTE_COLOR = "#475467"
+# (panel left edge, title center, metric index in EdgeTrafficMetric, title, colorbar label)
+TRAFFIC_PANELS = (
+    (0.025, 0.25, 0, "Peak sampled road occupancy", "Occupancy (%)"),
+    (0.515, 0.75, 1, "Peak sampled edge waiting time", "Summed waiting time (s)"),
+)
+
+
+def style_table(table, fontsize: float, alpha: float | None = None) -> None:
+    """Apply the shared look: grey bold header row, white cells, grey borders."""
+    table.auto_set_font_size(False)
+    table.set_fontsize(fontsize)
+    for (row, _), cell in table.get_celld().items():
+        cell.set_facecolor(HEADER_FILL if row == 0 else CELL_FILL)
+        cell.set_edgecolor(CELL_EDGE)
+        if alpha is not None:
+            cell.set_alpha(alpha)
+        if row == 0:
+            cell.get_text().set_fontweight("bold")
 
 
 def _draw_traffic_panel(
@@ -23,7 +46,7 @@ def _draw_traffic_panel(
 ) -> None:
     axes.add_collection(LineCollection(
         road_shapes,
-        colors="#d0d5dd",
+        colors=ROAD_COLOR,
         linewidths=0.35,
         zorder=1,
     ))
@@ -66,18 +89,18 @@ def _draw_traffic_panel(
             ha="center",
             va="center",
             fontsize=10,
-            color="#475467",
+            color=NOTE_COLOR,
         )
 
     axes.add_collection(LineCollection(
         route_shapes,
-        colors="#064e3b",
+        colors=ROUTE_OUTLINE_COLOR,
         linewidths=3.4,
         zorder=3,
     ))
     axes.add_collection(LineCollection(
         route_shapes,
-        colors="#00a651",
+        colors=ROUTE_COLOR,
         linewidths=2.2,
         zorder=4,
     ))
@@ -122,44 +145,19 @@ def write_route_pdf(
     figure = Figure(figsize=(16, 11), facecolor="white")
     FigureCanvasPdf(figure)
     metrics = traffic_metrics or {}
-    left_axes = figure.add_axes((0.025, 0.28, 0.455, 0.64))
-    right_axes = figure.add_axes((0.515, 0.28, 0.455, 0.64))
-    _draw_traffic_panel(
-        figure,
-        left_axes,
-        road_shapes,
-        edge_shapes,
-        route_shapes,
-        metrics,
-        0,
-        "Occupancy (%)",
-    )
-    _draw_traffic_panel(
-        figure,
-        right_axes,
-        road_shapes,
-        edge_shapes,
-        route_shapes,
-        metrics,
-        1,
-        "Summed waiting time (s)",
-    )
-    figure.text(
-        0.25,
-        0.935,
-        "Peak sampled road occupancy",
-        ha="center",
-        fontsize=12,
-        fontweight="bold",
-    )
-    figure.text(
-        0.75,
-        0.935,
-        "Peak sampled edge waiting time",
-        ha="center",
-        fontsize=12,
-        fontweight="bold",
-    )
+    for left, title_x, metric_index, title, colorbar_label in TRAFFIC_PANELS:
+        _draw_traffic_panel(
+            figure,
+            figure.add_axes((left, 0.28, 0.455, 0.64)),
+            road_shapes,
+            edge_shapes,
+            route_shapes,
+            metrics,
+            metric_index,
+            colorbar_label,
+        )
+        figure.text(title_x, 0.935, title, ha="center",
+                    fontsize=12, fontweight="bold")
 
     parameter_items = list(parameters.items())
     split_index = (len(parameter_items) + 1) // 2
@@ -180,15 +178,8 @@ def write_route_pdf(
         colWidths=(0.25, 0.25, 0.25, 0.25),
         bbox=(0, 0, 1, 1),
     )
-    table.auto_set_font_size(False)
-    table.set_fontsize(6)
     table.set_zorder(3)
-    for (row, _), cell in table.get_celld().items():
-        cell.set_facecolor("#e4e7ec" if row == 0 else "#ffffff")
-        cell.set_edgecolor("#98a2b3")
-        cell.set_alpha(0.94)
-        if row == 0:
-            cell.get_text().set_fontweight("bold")
+    style_table(table, 6, alpha=0.94)
 
     figure.suptitle(
         f"Smart City traffic and ambulance route - {map_name}",
@@ -204,7 +195,7 @@ def write_route_pdf(
         "Map data (c) OpenStreetMap contributors",
         ha="center",
         fontsize=8,
-        color="#475467",
+        color=NOTE_COLOR,
     )
     figure.savefig(numbered_path, format="pdf")
     figure.clear()
@@ -246,13 +237,7 @@ def write_runtime_comparison_pdf(
         colWidths=(0.44, 0.28, 0.28),
         bbox=(0, 0, 1, 1),
     )
-    table.auto_set_font_size(False)
-    table.set_fontsize(12)
-    for (row, _), cell in table.get_celld().items():
-        cell.set_facecolor("#e4e7ec" if row == 0 else "#ffffff")
-        cell.set_edgecolor("#98a2b3")
-        if row == 0:
-            cell.get_text().set_fontweight("bold")
+    style_table(table, 12)
 
     figure.suptitle(
         "Skopje vs Skopje Lite - runtime comparison",
@@ -275,7 +260,7 @@ def write_runtime_comparison_pdf(
         va="center",
         wrap=True,
         fontsize=10,
-        color="#475467",
+        color=NOTE_COLOR,
     )
     figure.text(
         0.5,
@@ -283,7 +268,7 @@ def write_runtime_comparison_pdf(
         f"Report created: {datetime.now().astimezone().isoformat(timespec='seconds')}",
         ha="center",
         fontsize=9,
-        color="#475467",
+        color=NOTE_COLOR,
     )
     figure.savefig(output_path, format="pdf")
     figure.clear()

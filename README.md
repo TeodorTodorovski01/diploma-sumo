@@ -120,11 +120,11 @@ and [Training](wiki/Training.md) for details.
 
 ```text
 centar/
-  scenario.py             Scenario CLI, traffic generation, and launcher
+  scenario.py             Scenario CLI, map table (MAPS), traffic generation, launcher
   control.py              TraCI controller, route replanning, signal handling
   training.py             SPSA optimizer and evaluation reports
   smart_city.py           Per-road occupancy/waiting metric aggregation
-  search_defaults.py      Validated search-defaults load/save helpers
+  search_defaults.py      Search-defaults load/save, shared validators and JSON writer
   search_defaults.json    Shared default route-search settings
   route_pdf.py             Route and runtime-comparison PDF generation
   make_amb.py              Standalone random long-route generator

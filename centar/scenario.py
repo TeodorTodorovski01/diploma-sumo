@@ -7,7 +7,6 @@ Example:
 import argparse
 import importlib.util
 import json
-import math
 import os
 import random
 import shutil
@@ -17,7 +16,21 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from search_defaults import load_search_defaults
+from search_defaults import (
+    load_search_defaults, non_negative_float, positive_float,
+)
+
+BASE_DIR = Path(__file__).resolve().parent
+# Maps you can pass to --map: folder, SUMO network file, SUMO config file.
+# To add a map, put its files in a folder and add one line here.
+MAPS = {
+    "centar": (BASE_DIR, "net.net.xml", "run.sumocfg"),
+    "skopje": (BASE_DIR.parent / "skopje", "net.net.xml.gz", "skopje.sumocfg"),
+    "skopjelite": (BASE_DIR.parent / "skopje", "skopjelite.net.xml", "skopjelite.sumocfg"),
+}
+# Only this map uses its fixed ambulance trip (centar/amb.rou.xml); the others
+# get a generated route that the --ambulance-* options control.
+PRECONFIGURED_AMBULANCE_MAP = "centar"
 
 
 def find_sumo_tools() -> Path:
@@ -71,15 +84,12 @@ def find_sumo_tools() -> Path:
 
 def add_random_blockage(
     route_file: Path,
-    network_file: Path,
+    net,
     ambulance_file: Path,
     seed: int,
     duration: float,
 ) -> str:
-    import sumolib
-
     rng = random.Random(seed)
-    net = sumolib.net.readNet(str(network_file))
     tree = ET.parse(route_file)
     root = tree.getroot()
     ambulance_root = ET.parse(ambulance_file).getroot()
@@ -138,6 +148,7 @@ def add_random_blockage(
 
 
 def generate_ambulance_route(
+    net,
     network_file: Path,
     route_file: Path,
     seed: int,
@@ -147,9 +158,6 @@ def generate_ambulance_route(
     source_coordinates: tuple[float, float] | None = None,
     destination_coordinates: tuple[float, float] | None = None,
 ) -> tuple[str, str, int]:
-    import sumolib
-
-    net = sumolib.net.readNet(str(network_file))
     if source_id is not None and destination_id is not None:
         try:
             source = net.getEdge(source_id)
@@ -276,12 +284,12 @@ def parse_args() -> argparse.Namespace:
         description="Generate passenger traffic and run a configurable SUMO scenario."
     )
     parser.add_argument(
-        "--map", choices=("centar", "skopje", "skopjelite"), default="centar",
+        "--map", choices=tuple(MAPS), default="centar",
         help="road network to simulate (default: centar)",
     )
     parser.add_argument("--vehicles", type=int, default=1200,
                         help="number of passenger vehicles to generate (default: 1200)")
-    parser.add_argument("--duration", type=float, default=1800,
+    parser.add_argument("--duration", type=positive_float, default=1800,
                         help="traffic generation and maximum simulation time in seconds (default: 1800)")
     parser.add_argument(
         "--ambulance-from",
@@ -306,21 +314,21 @@ def parse_args() -> argparse.Namespace:
         help="Skopje ambulance destination coordinates in latitude, longitude order",
     )
     parser.add_argument(
-        "--ambulance-depart", type=float, default=300,
+        "--ambulance-depart", type=non_negative_float, default=300,
         help="ambulance departure time in seconds (default: 300)",
     )
     parser.add_argument("--accident-probability", type=float, default=20,
                         help="chance from 0 to 100%% of one stopped-vehicle blockage (default: 20)")
-    parser.add_argument("--accident-duration", type=float, default=60,
+    parser.add_argument("--accident-duration", type=positive_float, default=60,
                         help="blockage duration in seconds (default: 60)")
     parser.add_argument("--seed", type=int, default=1,
                         help="random seed for reproducible traffic and blockage (default: 1)")
     parser.add_argument(
-        "--green-seconds", type=float, default=25,
+        "--green-seconds", type=positive_float, default=25,
         help="contribution to target full-cycle duration; combined with red seconds (default: 25)",
     )
     parser.add_argument(
-        "--red-seconds", type=float, default=25,
+        "--red-seconds", type=positive_float, default=25,
         help="contribution to target full-cycle duration; yellow is preserved (default: 25)",
     )
     parser.add_argument(
@@ -333,19 +341,20 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
-        "--replan-interval", type=float, default=search_defaults.replan_interval,
+        "--replan-interval", type=positive_float,
+        default=search_defaults.replan_interval,
         help=(
             "recompute the ambulance route every N seconds "
             f"(default: {search_defaults.replan_interval:g})"
         ),
     )
     parser.add_argument(
-        "--traffic-light-penalty", type=float,
+        "--traffic-light-penalty", type=non_negative_float,
         default=search_defaults.traffic_light_penalty,
         help=penalty_help,
     )
     parser.add_argument(
-        "--astar-heuristic-weight", type=float,
+        "--astar-heuristic-weight", type=non_negative_float,
         default=search_defaults.astar_heuristic_weight,
         help=(
             "A* heuristic multiplier; values above 1 may trade optimality "
@@ -370,8 +379,6 @@ def parse_args() -> argparse.Namespace:
 
     if options.vehicles <= 0:
         parser.error("--vehicles must be greater than zero")
-    if options.ambulance_depart < 0:
-        parser.error("--ambulance-depart must be zero or greater")
     if options.duration <= options.ambulance_depart:
         parser.error("--duration must exceed --ambulance-depart")
     edge_options_set = (
@@ -397,58 +404,34 @@ def parse_args() -> argparse.Namespace:
         parser.error(
             "Use either ambulance edge IDs or coordinate pairs, not both"
         )
-    if options.map == "centar" and (
+    if options.map == PRECONFIGURED_AMBULANCE_MAP and (
         edge_options_set or coordinate_options_set or options.ambulance_depart != 300
     ):
         parser.error(
             "Ambulance start/destination options and --ambulance-depart "
-            "are only supported with --map skopje or --map skopjelite"
+            f"are not supported with --map {PRECONFIGURED_AMBULANCE_MAP}"
         )
-    if options.accident_duration <= 0:
-        parser.error("--accident-duration must be greater than zero")
     if not 0 <= options.accident_probability <= 100:
         parser.error("--accident-probability must be between 0 and 100")
-    if options.green_seconds <= 0 or options.red_seconds <= 0:
-        parser.error(
-            "--green-seconds and --red-seconds must be greater than zero")
-    if not math.isfinite(options.replan_interval) or options.replan_interval <= 0:
-        parser.error(
-            "--replan-interval must be a finite value greater than zero")
-    if (options.traffic_light_penalty is not None
-            and (not math.isfinite(options.traffic_light_penalty)
-                 or options.traffic_light_penalty < 0)):
-        parser.error("--traffic-light-penalty must be finite and non-negative")
-    if (not math.isfinite(options.astar_heuristic_weight)
-            or options.astar_heuristic_weight < 0):
-        parser.error(
-            "--astar-heuristic-weight must be finite and non-negative")
-    if options.compare_time and options.map == "centar":
+    if options.compare_time and options.map == PRECONFIGURED_AMBULANCE_MAP:
         parser.error("--compare-time requires --map skopje or --map skopjelite")
     if options.compare_time and options.gui:
         parser.error("--compare-time runs headless for a meaningful timing comparison")
     return options
 
 
-def read_ambulance_trip_time(
-    tripinfo_file: Path,
-    max_trip_time: float,
-) -> str:
+def read_trip_time(tripinfo_file: Path) -> float | None:
+    """Ambulance (amb0) trip duration in seconds, or None if it never arrived."""
     with tripinfo_file.open("rb") as tripinfo:
-        for _, vehicle_trip in ET.iterparse(tripinfo, events=("end",)):
-            if (
-                vehicle_trip.tag == "tripinfo"
-                and vehicle_trip.get("id") == "amb0"
-            ):
-                duration = vehicle_trip.get("duration")
-                if duration is None:
-                    return "Unavailable"
-                return f"{float(duration):.1f} s"
-    return f"Not completed ({max_trip_time:g} s limit)"
+        for _, entry in ET.iterparse(tripinfo, events=("end",)):
+            if entry.tag == "tripinfo" and entry.get("id") == "amb0":
+                duration = entry.get("duration")
+                return None if duration is None else float(duration)
+    return None
 
 
 def run_map_time_comparison(options: argparse.Namespace) -> None:
-    base_dir = Path(__file__).resolve().parent
-    map_dir = base_dir.parent / "skopje"
+    map_dir = MAPS["skopje"][0]
     comparison_dir = Path(options.output_dir)
     if not comparison_dir.is_absolute():
         comparison_dir = map_dir / comparison_dir
@@ -490,13 +473,13 @@ def run_map_time_comparison(options: argparse.Namespace) -> None:
         elapsed_by_map[map_name] = time.perf_counter() - run_started
 
     max_trip_time = options.duration - options.ambulance_depart
-    ambulance_trip_times = {
-        map_name: read_ambulance_trip_time(
-            comparison_dir / map_name / "tripinfo.xml",
-            max_trip_time,
+    ambulance_trip_times = {}
+    for map_name in ("skopje", "skopjelite"):
+        trip_time = read_trip_time(comparison_dir / map_name / "tripinfo.xml")
+        ambulance_trip_times[map_name] = (
+            f"Not completed ({max_trip_time:g} s limit)" if trip_time is None
+            else f"{trip_time:.1f} s"
         )
-        for map_name in ("skopje", "skopjelite")
-    }
 
     from route_pdf import write_runtime_comparison_pdf
 
@@ -524,8 +507,8 @@ def main() -> None:
         run_map_time_comparison(options)
         return
 
-    base_dir = Path(__file__).resolve().parent
-    map_dir = base_dir if options.map == "centar" else base_dir.parent / "skopje"
+    map_dir, network_name, config_name = MAPS[options.map]
+    own_ambulance_route = options.map != PRECONFIGURED_AMBULANCE_MAP
     output_dir = Path(options.output_dir)
     if not output_dir.is_absolute():
         output_dir = map_dir / output_dir
@@ -548,16 +531,11 @@ def main() -> None:
     trips_file = output_dir / "passenger.trips.xml"
     routes_file = output_dir / "passenger.rou.xml"
     ambulance_file = (
-        base_dir / "amb.rou.xml"
-        if options.map == "centar"
-        else output_dir / "ambulance.rou.xml"
+        output_dir / "ambulance.rou.xml"
+        if own_ambulance_route
+        else BASE_DIR / "amb.rou.xml"
     )
     tripinfo_file = output_dir / "tripinfo.xml"
-    network_name, config_name = {
-        "centar": ("net.net.xml", "run.sumocfg"),
-        "skopje": ("net.net.xml.gz", "skopje.sumocfg"),
-        "skopjelite": ("skopjelite.net.xml", "skopjelite.sumocfg"),
-    }[options.map]
     network_file = map_dir / network_name
     config_file = map_dir / config_name
     random_trips = tools_dir / "randomTrips.py"
@@ -584,9 +562,18 @@ def main() -> None:
             f"SUMO generated {generated_count} vehicles; requested {options.vehicles}."
         )
 
+    add_blockage = (
+        random.Random(options.seed + 1).random() < options.accident_probability / 100
+    )
+    net = None
+    if own_ambulance_route or add_blockage:
+        import sumolib  # reading a big network is slow, so it is read only once
+        net = sumolib.net.readNet(str(network_file))
+
     source_id = destination_id = None
-    if options.map != "centar":
+    if own_ambulance_route:
         source_id, destination_id, route_length = generate_ambulance_route(
+            net,
             network_file,
             ambulance_file,
             options.seed + 2,
@@ -608,9 +595,9 @@ def main() -> None:
         )
 
     accident_id = None
-    if random.Random(options.seed + 1).random() < options.accident_probability / 100:
+    if add_blockage:
         accident_id = add_random_blockage(
-            routes_file, network_file, ambulance_file,
+            routes_file, net, ambulance_file,
             options.seed + 1, options.accident_duration
         )
         print(
@@ -623,7 +610,7 @@ def main() -> None:
     preemption_enabled = (
         options.preempt or not options.no_preempt and not options.gui
     )
-    if options.map != "centar":
+    if own_ambulance_route:
         start_request = (
             f"{options.ambulance_from_coordinates[0]:g}, "
             f"{options.ambulance_from_coordinates[1]:g} (lat, lon)"
@@ -661,7 +648,7 @@ def main() -> None:
     }
 
     command = [
-        sys.executable, str(base_dir / "control.py"),
+        sys.executable, str(BASE_DIR / "control.py"),
         "--config-file", str(config_file),
         "--network-file", str(network_file),
         "--ambulance-route", str(ambulance_file),

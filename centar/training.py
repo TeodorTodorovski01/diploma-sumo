@@ -4,21 +4,26 @@ import argparse
 import csv
 import hashlib
 import json
-import math
 import random
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 
 from matplotlib.backends.backend_pdf import FigureCanvasPdf
 from matplotlib.figure import Figure
 
-from search_defaults import SearchDefaults, load_search_defaults, save_search_defaults
+from route_pdf import style_table
+from scenario import MAPS, read_trip_time
+from search_defaults import (
+    SearchDefaults, finite_float, is_number, load_search_defaults,
+    non_negative_float, positive_float, save_search_defaults, write_json_atomic,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCENARIO_SCRIPT = Path(__file__).with_name("scenario.py")
+TRAINING_MAP = "skopjelite"
+# Search range for each tuned setting (training never leaves these bounds).
 PARAMETER_BOUNDS = {
     "replan_interval": (5.0, 60.0),
     "traffic_light_penalty": (0.0, 30.0),
@@ -42,7 +47,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--iterations", type=int, default=3)
     parser.add_argument(
         "--alpha", "--learning-rate", "--a", dest="alpha",
-        type=float, default=0.05,
+        type=positive_float, default=0.05,
         help="gradient step size / learning rate (default: 0.05)",
     )
     parser.add_argument(
@@ -58,20 +63,20 @@ def parse_args() -> argparse.Namespace:
         help="SPSA perturbation decay exponent (default: 0.101)",
     )
     parser.add_argument("--vehicles", type=int, default=100)
-    parser.add_argument("--duration", type=float, default=900)
-    parser.add_argument("--ambulance-depart", type=float, default=120)
+    parser.add_argument("--duration", type=positive_float, default=900)
+    parser.add_argument("--ambulance-depart", type=non_negative_float, default=120)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument(
         "--ambulance-from-coordinates",
         nargs=2,
-        type=float,
+        type=finite_float,
         metavar=("LAT", "LON"),
         default=(41.976343, 21.549497),
     )
     parser.add_argument(
         "--ambulance-to-coordinates",
         nargs=2,
-        type=float,
+        type=finite_float,
         metavar=("LAT", "LON"),
         default=(42.006512, 21.402385),
     )
@@ -87,32 +92,17 @@ def parse_args() -> argparse.Namespace:
     options = parser.parse_args()
     if options.iterations <= 0:
         parser.error("--iterations must be greater than zero")
-    if not math.isfinite(options.alpha) or options.alpha <= 0:
-        parser.error("--alpha must be finite and greater than zero")
-    if not math.isfinite(options.perturbation) or not 0 < options.perturbation <= 0.5:
+    # These range checks also reject nan and infinity.
+    if not 0 < options.perturbation <= 0.5:
         parser.error("--perturbation must be greater than zero and at most 0.5")
-    if (
-        not math.isfinite(options.alpha_exponent)
-        or not 0.5 < options.alpha_exponent <= 1
-    ):
+    if not 0.5 < options.alpha_exponent <= 1:
         parser.error("--alpha-exponent must be greater than 0.5 and at most 1")
-    if not math.isfinite(options.gamma) or not 0 < options.gamma <= 0.5:
+    if not 0 < options.gamma <= 0.5:
         parser.error("--gamma must be greater than zero and at most 0.5")
     if options.vehicles <= 0:
         parser.error("--vehicles must be greater than zero")
-    if not math.isfinite(options.ambulance_depart) or options.ambulance_depart < 0:
-        parser.error("--ambulance-depart must be zero or greater")
-    if (
-        not math.isfinite(options.duration)
-        or options.duration <= options.ambulance_depart
-    ):
+    if options.duration <= options.ambulance_depart:
         parser.error("--duration must exceed --ambulance-depart")
-    if any(
-        not math.isfinite(value)
-        for value in (*options.ambulance_from_coordinates,
-                      *options.ambulance_to_coordinates)
-    ):
-        parser.error("Ambulance coordinates must be finite values")
     return options
 
 
@@ -136,25 +126,16 @@ def denormalize(values: list[float], names: list[str]) -> dict[str, float]:
     }
 
 
-def read_trip_time(tripinfo_file: Path) -> float | None:
-    with tripinfo_file.open("rb") as tripinfo:
-        for _, entry in ET.iterparse(tripinfo, events=("end",)):
-            if entry.tag == "tripinfo" and entry.get("id") == "amb0":
-                duration = entry.get("duration")
-                if duration is None:
-                    return None
-                return float(duration)
-    return None
-
-
 def scenario_signature(options: argparse.Namespace) -> dict[str, object]:
-    network_file = REPO_ROOT / "skopje" / "skopjelite.net.xml"
+    """Everything that makes trip times comparable; a change starts a new best."""
+    map_dir, network_name, _ = MAPS[TRAINING_MAP]
+    network_file = map_dir / network_name
     network_hash = hashlib.sha256()
     with network_file.open("rb") as network:
         for chunk in iter(lambda: network.read(1024 * 1024), b""):
             network_hash.update(chunk)
     return {
-        "training_map": "skopjelite",
+        "training_map": TRAINING_MAP,
         "network_sha256": network_hash.hexdigest(),
         "search_algorithm": options.search_algorithm,
         "vehicles": options.vehicles,
@@ -186,13 +167,7 @@ def load_best_checkpoint(
     best = checkpoint.get("best_result")
     if not isinstance(best, dict) or not isinstance(best.get("parameters"), dict):
         raise ValueError(f"Invalid best-result data in training checkpoint: {path}")
-    trip_time = best.get("ambulance_trip_time_seconds")
-    if (
-        isinstance(trip_time, bool)
-        or not isinstance(trip_time, (int, float))
-        or not math.isfinite(trip_time)
-        or trip_time < 0
-    ):
+    if not is_number(best.get("ambulance_trip_time_seconds"), 0):
         raise ValueError(f"Invalid trip time in training checkpoint: {path}")
     return best
 
@@ -203,17 +178,11 @@ def save_best_checkpoint(
     best_result: dict[str, object],
     created_at: str,
 ) -> None:
-    checkpoint = {
+    write_json_atomic(path, {
         "scenario": signature,
         "best_result": best_result,
         "updated_at": created_at,
-    }
-    temporary_path = path.with_suffix(path.suffix + ".tmp")
-    temporary_path.write_text(
-        json.dumps(checkpoint, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    temporary_path.replace(path)
+    })
 
 
 def display_number(value: float | None) -> str:
@@ -341,13 +310,7 @@ def write_training_artifacts(
         colWidths=(0.31, 0.25, 0.25, 0.19),
         bbox=(0, 0, 1, 1),
     )
-    table.auto_set_font_size(False)
-    table.set_fontsize(9)
-    for (row, _), cell in table.get_celld().items():
-        cell.set_facecolor("#e4e7ec" if row == 0 else "#ffffff")
-        cell.set_edgecolor("#98a2b3")
-        if row == 0:
-            cell.get_text().set_fontweight("bold")
+    style_table(table, 9)
 
     figure.suptitle(
         "Skopje Lite search-parameter training",
@@ -417,7 +380,7 @@ def run_evaluation(
         sys.executable,
         str(SCENARIO_SCRIPT),
         "--map",
-        "skopjelite",
+        TRAINING_MAP,
         "--vehicles",
         str(options.vehicles),
         "--duration",
@@ -490,11 +453,7 @@ def optimize(options: argparse.Namespace) -> None:
             raise ValueError(f"Invalid parameter data in {checkpoint_path}")
         for name in parameters:
             value = previous_parameters.get(name)
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(value)
-            ):
+            if not is_number(value):
                 raise ValueError(
                     f"Invalid {name} value in training checkpoint: "
                     f"{checkpoint_path}"
@@ -627,6 +586,12 @@ def optimize(options: argparse.Namespace) -> None:
     if apply_defaults:
         save_search_defaults(learned_defaults)
 
+    optimizer_settings = {
+        "alpha": options.alpha,
+        "alpha_exponent": options.alpha_exponent,
+        "perturbation": options.perturbation,
+        "gamma": options.gamma,
+    }
     report_path, csv_path, created_at = write_training_artifacts(
         output_dir,
         initial_defaults,
@@ -634,27 +599,17 @@ def optimize(options: argparse.Namespace) -> None:
         evaluations,
         apply_defaults,
         options.seed,
-        {
-            "alpha": options.alpha,
-            "alpha_exponent": options.alpha_exponent,
-            "perturbation": options.perturbation,
-            "gamma": options.gamma,
-        },
+        optimizer_settings,
         previous_best_trip_time,
         best_trip_time,
     )
     report = {
-        "training_map": "skopjelite",
+        "training_map": TRAINING_MAP,
         "scenario": signature,
         "objective": "minimize ambulance trip duration",
         "search_algorithm": options.search_algorithm,
         "seed": options.seed,
-        "optimizer_settings": {
-            "alpha": options.alpha,
-            "alpha_exponent": options.alpha_exponent,
-            "perturbation": options.perturbation,
-            "gamma": options.gamma,
-        },
+        "optimizer_settings": optimizer_settings,
         "created_at": created_at,
         "best_result": best,
         "current_run_best": current_best,
@@ -667,10 +622,7 @@ def optimize(options: argparse.Namespace) -> None:
             "csv": str(csv_path),
         },
     }
-    (output_dir / "training-results.json").write_text(
-        json.dumps(report, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    write_json_atomic(output_dir / "training-results.json", report)
     print(f"Best result: {best}")
     if best_trip_time is not None:
         print(f"Best trip across training runs: {best_trip_time:.1f} s")

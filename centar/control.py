@@ -1,3 +1,8 @@
+"""TraCI controller: runs SUMO, replans the ambulance route live, handles signals.
+
+Normally started by scenario.py; run it directly only with hand-made route files.
+"""
+
 import argparse
 import copy
 import json
@@ -8,8 +13,21 @@ import traci
 import sumolib
 import networkx as nx
 from route_pdf import write_route_pdf
-from search_defaults import load_search_defaults
+from search_defaults import (
+    load_search_defaults, non_negative_float, positive_float,
+)
 from smart_city import EdgeTrafficMetric, collect_smart_city_metrics
+
+# ---------- settings you may want to change ----------
+AMB = "amb0"                      # vehicle ID of the ambulance in the route files
+AMBULANCE_SPEED_FACTOR = 1.3      # must match speedFactor of the "amb" vType
+PREEMPT_DISTANCE = 120            # [m] request green when a signal is this close
+PREEMPT_GREEN_SECONDS = 5         # [s] how long a requested green is held
+SMART_CITY_SAMPLE_INTERVAL = 30.0  # [s] heat-map sampling (never below the replan interval)
+AUTO_TLS_PENALTY_NO_PREEMPT = 15  # [s] automatic traffic-light penalty without priority
+GUI_SLOWDOWN_FROM = 295           # [s] GUI runs slow down from here (ambulance departs at 300)
+GUI_SLOWDOWN_SLEEP = 0.1          # [s] wall-clock pause per step while slowed down
+QUEUE_REPORT_EVERY = 10           # [s] print the queue ahead of a stopped ambulance
 
 # GUI runs use normal signal cycles by default; --preempt opts in to ambulance priority.
 search_defaults = load_search_defaults()
@@ -34,57 +52,45 @@ parser.add_argument(
     default=search_defaults.search_algorithm,
 )
 parser.add_argument(
-    "--replan-interval", type=float, default=search_defaults.replan_interval)
+    "--replan-interval", type=positive_float,
+    default=search_defaults.replan_interval)
 parser.add_argument(
-    "--traffic-light-penalty", type=float,
+    "--traffic-light-penalty", type=non_negative_float,
     default=search_defaults.traffic_light_penalty,
 )
 parser.add_argument(
-    "--astar-heuristic-weight", type=float,
+    "--astar-heuristic-weight", type=non_negative_float,
     default=search_defaults.astar_heuristic_weight,
 )
 parser.add_argument("--scenario-parameters", type=json.loads, default={})
 parser.add_argument("--end-time", type=float)
 parser.add_argument(
-    "--green-seconds", type=float, default=25,
+    "--green-seconds", type=positive_float, default=25,
     help="green/red cycle setting; combined with --red-seconds (default: 25)",
 )
 parser.add_argument(
-    "--red-seconds", type=float, default=25,
+    "--red-seconds", type=positive_float, default=25,
     help="red/green cycle setting; combined with --green-seconds (default: 25)",
 )
 options = parser.parse_args()
 
-if not math.isfinite(options.replan_interval) or options.replan_interval <= 0:
-    parser.error("--replan-interval must be a finite value greater than zero")
-if (options.traffic_light_penalty is not None
-        and (not math.isfinite(options.traffic_light_penalty)
-             or options.traffic_light_penalty < 0)):
-    parser.error("--traffic-light-penalty must be finite and non-negative")
-if (not math.isfinite(options.astar_heuristic_weight)
-        or options.astar_heuristic_weight < 0):
-    parser.error("--astar-heuristic-weight must be finite and non-negative")
 if not isinstance(options.scenario_parameters, dict):
     parser.error("--scenario-parameters must be a JSON object")
 
 GUI = options.gui
 PREEMPT = options.preempt or not options.no_preempt and not GUI
 OWN_ROUTE = not options.sumo_route
-# DIST [m] preemption, REPLAN [s] preracunuvanje
-AMB, DIST = "amb0", 120
 REPLAN = options.replan_interval
 # [s] kazna za semafor na kraj od ulica
 TLS_PENALTY = (
     options.traffic_light_penalty
     if options.traffic_light_penalty is not None
-    else 0 if PREEMPT else 15
+    else 0 if PREEMPT else AUTO_TLS_PENALTY_NO_PREEMPT
 )
 GREEN_SECONDS = options.green_seconds
 RED_SECONDS = options.red_seconds
 SEARCH_ALGORITHM = options.search_algorithm
 ASTAR_HEURISTIC_WEIGHT = options.astar_heuristic_weight
-AMBULANCE_SPEED_FACTOR = 1.3
-SMART_CITY_SAMPLE_INTERVAL = 30.0
 
 tag = ("own" if OWN_ROUTE else "sumo") + \
     ("_preempt" if PREEMPT else "_nopreempt")
@@ -101,12 +107,11 @@ if GUI:
     args += ["--start", "--delay", "0"]
 traci.start(["sumo-gui" if GUI else "sumo"] + args)
 
-# The routing graph uses road edges as nodes. A graph link means SUMO allows
-# the ambulance to drive directly from one road edge to the next.
 net = sumolib.net.readNet(options.network_file)
-ALL_EDGES = {e.getID(): e for e in net.getEdges()}
-EDGES = {eid: edge for eid, edge in ALL_EDGES.items()
+EDGES = {edge.getID(): edge for edge in net.getEdges()
          if edge.allows("emergency")}
+ENDS_AT_SIGNAL = {eid for eid, edge in EDGES.items()
+                  if edge.getToNode().getType() == "traffic_light"}
 MAP_NAME = options.map_name or Path.cwd().name.title() or "City network"
 MAX_AMBULANCE_SPEED = max(
     (
@@ -118,30 +123,40 @@ MAX_AMBULANCE_SPEED = max(
 )
 
 
-def weight(eid):
-    """Estimate the cost of a road edge in seconds using its current travel time."""
-    w = traci.edge.getTraveltime(eid)
-    if EDGES[eid].getToNode().getType() == "traffic_light":
-        w += TLS_PENALTY
-    return w
+# The routing graph uses road edges as nodes. A graph link means SUMO allows
+# the ambulance to drive directly from one road edge to the next. The layout
+# never changes, so it is built once; costs are read live during each search.
+ROUTING_GRAPH = nx.DiGraph()
+for eid, edge in EDGES.items():
+    ROUTING_GRAPH.add_node(eid)
+    for outgoing in edge.getOutgoing():
+        if outgoing.getID() in EDGES:
+            ROUTING_GRAPH.add_edge(eid, outgoing.getID())
 
 
-def build_routing_graph():
-    G = nx.DiGraph()
-    for eid, e in EDGES.items():
-        w = weight(eid)
-        G.add_node(eid, cost=w)
-        for o in e.getOutgoing():
-            if o.getID() in EDGES:
-                G.add_edge(eid, o.getID(), w=w)
-    return G
+def live_edge_costs():
+    """Return cost(eid): current travel time in seconds, plus TLS_PENALTY when
+    the road ends at a signal. Each road is asked from SUMO at most once per
+    replan, and only if the search reaches it."""
+    costs = {}
+
+    def cost(eid):
+        if eid not in costs:
+            costs[eid] = traci.edge.getTraveltime(eid) + (
+                TLS_PENALTY if eid in ENDS_AT_SIGNAL else 0)
+        return costs[eid]
+    return cost
 
 
-def plan(G, src, dst, algorithm):
-    """Find the least-cost sequence of emergency-accessible road edges."""
+def plan(cost, src, dst, algorithm):
+    """Find the least-cost sequence of emergency-accessible road edges.
+    Driving from road u to road v costs the time spent on road u."""
+    def arc_weight(u, _v, _data):
+        return cost(u)
+
     if algorithm == "dijkstra":
         return nx.shortest_path(
-            G, src, dst, weight="w", method="dijkstra"
+            ROUTING_GRAPH, src, dst, weight=arc_weight, method="dijkstra"
         )
     if MAX_AMBULANCE_SPEED <= 0:
         raise RuntimeError("A* requires a positive emergency-road speed limit.")
@@ -158,7 +173,7 @@ def plan(G, src, dst, algorithm):
         )
 
     return nx.astar_path(
-        G, src, dst, heuristic=heuristic, weight="w"
+        ROUTING_GRAPH, src, dst, heuristic=heuristic, weight=arc_weight
     )
 
 
@@ -215,16 +230,16 @@ def green_phase(tls, link):
 def preempt(t):
     """When the ambulance is close to a signal, request a short green phase."""
     for tls, link, dist, state in traci.vehicle.getNextTLS(AMB):
-        if dist > DIST:
+        if dist > PREEMPT_DISTANCE:
             continue
         if state in "Gg":
-            if traci.trafficlight.getNextSwitch(tls) - t < 5:
-                traci.trafficlight.setPhaseDuration(tls, 5)
+            if traci.trafficlight.getNextSwitch(tls) - t < PREEMPT_GREEN_SECONDS:
+                traci.trafficlight.setPhaseDuration(tls, PREEMPT_GREEN_SECONDS)
         else:
             ph = green_phase(tls, link)
             if ph is not None:
                 traci.trafficlight.setPhase(tls, ph)
-                traci.trafficlight.setPhaseDuration(tls, 5)
+                traci.trafficlight.setPhaseDuration(tls, PREEMPT_GREEN_SECONDS)
 
 # ---------- eden tek na simulacija ----------
 
@@ -247,9 +262,11 @@ def run_once():
                 or traci.simulation.getTime() < options.end_time)):
         traci.simulationStep()
         t = traci.simulation.getTime()
+        vehicle_ids = traci.vehicle.getIDList()  # one TraCI call per step
+        ambulance_present = AMB in vehicle_ids
         if t - last_traffic_sample >= max(SMART_CITY_SAMPLE_INTERVAL, REPLAN):
             active_edge_ids = set()
-            for vehicle_id in traci.vehicle.getIDList():
+            for vehicle_id in vehicle_ids:
                 edge_id = traci.vehicle.getRoadID(vehicle_id)
                 if edge_id in EDGES:
                     active_edge_ids.add(edge_id)
@@ -261,14 +278,14 @@ def run_once():
             )
             traffic_sample_count += 1
             last_traffic_sample = t
-        if AMB in traci.vehicle.getIDList():
+        if ambulance_present:
             road_id = traci.vehicle.getRoadID(AMB)
             if road_id in EDGES and (
                 not traversed_edges or traversed_edges[-1] != road_id
             ):
                 traversed_edges.append(road_id)
-        if GUI and t >= 295:
-            time.sleep(0.1)
+        if GUI and t >= GUI_SLOWDOWN_FROM:
+            time.sleep(GUI_SLOWDOWN_SLEEP)
 
         if AMB in traci.simulation.getArrivedIDList():
             if t0 is not None:
@@ -276,9 +293,9 @@ def run_once():
                 print(f"{AMB}: duration = {ambulance_trip_seconds:.0f} s  [{tag}]")
             if options.end_time is None:
                 break
-        if AMB not in traci.vehicle.getIDList():
+        if not ambulance_present:
             continue
-        if traci.vehicle.getSpeed(AMB) < 0.5 and int(t) % 10 == 0:
+        if traci.vehicle.getSpeed(AMB) < 0.5 and int(t) % QUEUE_REPORT_EVERY == 0:
             head, n = AMB, 0
             while n < 50:
                 ld = traci.vehicle.getLeader(head, 100)
@@ -305,20 +322,17 @@ def run_once():
             cur = traci.vehicle.getRoadID(AMB)
             if cur in EDGES and cur != dst:
                 try:
-                    graph = build_routing_graph()
+                    cost = live_edge_costs()
                     dijkstra_path = None
                     if optimal_estimated_seconds is None:
-                        dijkstra_path = plan(
-                            graph, cur, dst, "dijkstra"
-                        )
+                        dijkstra_path = plan(cost, cur, dst, "dijkstra")
                         optimal_estimated_seconds = sum(
-                            graph.nodes[edge_id]["cost"]
-                            for edge_id in dijkstra_path
+                            cost(edge_id) for edge_id in dijkstra_path
                         )
                     path = (
                         dijkstra_path
                         if SEARCH_ALGORITHM == "dijkstra" and dijkstra_path
-                        else plan(graph, cur, dst, SEARCH_ALGORITHM)
+                        else plan(cost, cur, dst, SEARCH_ALGORITHM)
                     )
                     traci.vehicle.setRoute(AMB, path)
                     print(f"t={t:.0f}: tvoja ruta {len(path)} ulici")
