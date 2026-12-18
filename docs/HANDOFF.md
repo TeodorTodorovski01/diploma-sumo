@@ -1,96 +1,60 @@
-# HANDOFF: diploma-sumo on the big PC (2026-12-18)
+# HANDOFF: diploma-sumo, clean start (2026-12-18, 23:15)
 
-You are continuing work from a Claude session on the laptop. This PC (Ryzen 5 3600, 12 threads, 15 GB RAM)
-now runs all simulations. Your memory (`~/.claude/projects/-home-ttodorovski/memory/`) has
-`diploma-sumo-map.md`, `big-pc.md` and `resume-the-run.md`. Read them first.
+Branch `renesance` (pushed). Big PC runs everything. Nothing is running on the PC now.
 
-## What the thesis is
-Ambulance on Skopje roads in SUMO, controlled through TraCI. The question: how much does giving the ambulance
-green lights help, compared with a siren alone?
+## The thesis question
+Ambulance in Skopje (SUMO + TraCI). Does signal priority help, compared with a siren alone?
+Arms: `regular` (siren only), `pNNN` (fixed preemption at N m), `bubble` (dynamic bubble: next 3 route signals
++ all signals at the junctions around them; idea = a small bubble the ambulance rushes through).
 
-## The three scenarios (decided by the user, don't change them)
-The siren (SUMO bluelight: may pass red, cars form a rescue lane) is on in EVERY arm. A plain or "stuck"
-ambulance is out of the thesis. Arms are in `docs/review-2026-12-08/job.sh`.
+## Facts that are true now (verified)
+- SUMO 1.28 crashes (use-after-free inside sumo, always at pc 0xa0a9cc) in ~20% of runs with car rerouting.
+  It is deterministic per run and NOT fixed by any setting tried (astar router, collision teleport,
+  siren range 25 m), nor by SUMO 1.29 (newest). Crashed runs must be reported, not hidden.
+- Siren reaction range is 25 m (user decision; ~30 m in-car audibility). 150 m is not used any more.
+- Demand 1.9x on Skopje Lite (pilot: ambulance arrives, ~2% teleports). Cars reroute every 300 s.
+- Runs stop 300 s after the ambulance arrives (`--stop-after-arrival 300`), limit 3600 s.
+- Seed rule: the ambulance route must have >= 5 traffic lights, counted before simulating.
+  Run seed s uses route seed s+2. Sets in `docs/peak22/seeds_main19.txt`. Seeds 21/22 had 0/1 signals.
+- `scenario.py` execs `control.py` (saves ~0.35 GB per run). `job.sh` returns the real exit code.
+- Kaggle works (account teodortodorovski, 4 cores, 31 GB). `docs/kaggle/push.sh` / `fetch.sh`.
 
-| Arm | Meaning |
-|---|---|
-| `regular` | siren only, no access to signals |
-| `p050 p100 p150 p200 p300 p500` | + fixed preemption: next signal green at N m (sweep to find the best distance) |
-| `bubble` | + dynamic bubble: next 3 signals on the route + 1 ring of connected signals (signals only), trigger = queue-clear time vs ETA, or within 120 m |
+## Bubble: what is in the code and what is known
+- Code: latch (route signal held until passed), queue = longest lane, release serves longest wait,
+  stall -> widen +1 ring per 10 s, max hold 120 s then 120 s lockout, clear-the-blocker rule (commit 37bf2e3).
+- Seed 1: new bubble 1091 s vs regular 1408, p100 1074 (seed 1 was used to design the blocker rule).
+- Seed 3: ambulance stuck behind a 38-car queue at junction 6279239562 (route signal, green, road beyond full).
+  Bubble stuck ~12 min there vs regular ~4.5 min: the bubble probably feeds the jam ahead. NOT fixed.
+- The bubble was never validated on Skopje before batches started. Do that first next time (GUI + 3-5 seeds).
 
-- Main test: all arms on the same SUMO route (`--sumo-route`).
-- Second test (kept, run later): live replanning `regular_live`, `pNNN_live`, `bubble_live`, `bubble_rr`.
-- Bubble trigger timing stays as is for now. Real systems use an ETA trigger (~30 s); options are in
-  `docs/research/bubble-review.md`.
+## Data that exists (`~/diploma-sumo-runs/out/main19/`)
+Valid (25 m, current code for these arms): regular and p050..p500 on seeds 1-3.
+| seed | regular | p050 | p100 | p150 | p200 | p300 | p500 |
+|---|---|---|---|---|---|---|---|
+| 1 | 1408 | crash | 1074 | 1410 | 1346 | crash | 1245 |
+| 2 | 1450 | 1160 | 1184 | 1561 | 1341 | 1586 | 1370 |
+| 3 | 2517 | no arrival | 2668 | no arrival | no arrival | no arrival | 2150 |
+Bubble runs in main19 are old code or crashed: redo. `peak19/`, `peak22/`: old settings, do not use.
 
-## State of the code (uncommitted on branch Claudes-Plan, copied here by rsync)
-Done and tested (11 unit tests OK, Centar smoke runs OK, identical results on laptop and this PC):
-1. Crash fix: SUMO 1.28 and 1.29 crash (SIGBUS) with car rerouting on the default router. The new option
-   `--car-routing-algorithm astar` avoids it (default stays dijkstra). See `docs/research/crash-investigation.md`.
-   The batch passes it through `~/diploma-sumo-runs/peak22/extra_args`.
-2. Yellow fix:
-   - Fixed preempt and bubble now both show 3 s of yellow before cutting a green.
-   - The bubble no longer cuts a running yellow short and freezes its target during yellow.
-   - Bubble release goes through yellow (`bubble.settle()` runs every step, also after the ambulance arrives).
-   - Fixed preempt uses the active program, not `[0]`.
-3. `centar/amb.rou.xml` now has `has.rerouting.device=false`. Before, `--car-rerouting` on Centar rerouted the
-   ambulance. Skopje maps already had the flag.
-4. `job.sh`: arms renamed (see above); `REPO` can be overridden for frozen copies.
-5. `requirements-lock.txt` = the exact venv (`pip install -r requirements-lock.txt`).
+## Still running
+Kaggle `diploma-sumo-live19-a` / `-b` (live-rerouting test, commit 5104e29, OLD bubble code for
+bubble_live/bubble_rr). Non-bubble live arms are usable. Delete with `kaggle kernels delete USER/SLUG -y`.
 
-NOT committed or pushed yet. The user approved commit + push of branch Claudes-Plan. `gh auth login` must be
-done on this PC first (the user does it). Read `git diff` once before committing: several scripted edits.
+## User decisions
+- Fewer preemption arms: keep `p100` and `p500` (were best/near-best on seeds 1-3).
+- Data must be true and honest. The bubble is the essential part, but no tuning toward a wanted result.
+- When asked for an ETA: a table first (job | progress | expected done), then the problems.
 
-## OPEN DECISION: ask the user before starting the batch
-Preempt (extend loop in `control.py preempt()`) and bubble ring 1 hold the ambulance's green with NO time limit.
-When the junction ahead is jammed, the ambulance waits at a green for minutes while cross traffic starves.
-- Centar, new code: preempt 533 s / 452 s vs regular 291 / 238 s.
-- The old code shows the same (459 s on seed 3), so this is a design flaw, not caused by the yellow fix.
+## Proposed clean plan (ask the user before starting)
+1. Watch the bubble in the GUI on seeds 1 and 3 with the user (`~/diploma-sumo-runs/gui/run_gui.sh`),
+   agree what it should do in the "jam on the route ahead" case.
+2. Fix only what the user agrees with; check 3-5 seeds in the GUI/headless before any batch.
+3. Batch: arms regular, p100, p500, bubble on the 20 seeds of set A (80 runs, ~2.5 h at 8 parallel),
+   then set B for an honest fresh-seed check. Report crashes and non-arrivals per arm.
+4. Analysis: `docs/review-2026-12-08/collect.py`; compare cars' cost over a common time window per seed.
 
-Proposed: cap the hold at 30 s (or 60 s) for BOTH preempt and bubble, then return to the normal program with
-yellow. The user's answer is pending: implement it, smoke-test on Centar (seeds 1-3, compare to the numbers
-above), then start.
-
-## Run the full peak test (160 runs)
-Skopje Lite, 2.2x peak, cars reroute every 300 s, arms regular + p050..p500 + bubble, 20 seeds.
-```
-PAR=5 MAXTEMP=90 nohup ~/diploma-sumo/docs/peak22/driver.sh >/dev/null 2>&1 &
-~/diploma-sumo/docs/peak22/status.sh                 # progress
-touch ~/diploma-sumo-runs/peak22/STOP                # stop gently (running sims finish)
-```
-- Outputs: `~/diploma-sumo-runs/out/peak22/ARM/sSEED/`. Log: `~/diploma-sumo-runs/peak22/progress.log`.
-- "Resume the run" = relaunch the same driver command. It skips runs with a `done` marker and retries crashed
-  runs once. NEVER wipe outputs or start over.
-- The driver freezes a copy of `job.sh` into `~/diploma-sumo-runs/peak22/` on first start. Editing the repo's
-  `job.sh` is safe afterwards; delete the frozen copy only between batches.
-- Each run takes ~30-38 min at 2.2x. PAR=5 is a guess: watch RAM (`free -g`) on the first 5 runs, keep 2 GB free,
-  lower PAR if needed. A Ryzen at 85-90 C under load is normal (Tctl max 95).
-- Never put runs under /tmp (tmpfs = RAM). Never `pkill -f` patterns that match your own shell; use PIDs.
-
-## Then
-1. Analyse: `docs/review-2026-12-08/collect.py` -> CSVs. Report the best preempt distance (also as ETA in
-   seconds), bubble vs best preempt vs regular, paired by seed, arrival rate (ambulance may not arrive), and
-   cost to cars.
-2. Explainer PDF v2: `docs/report/` (Codex wrote v1, 7 pages, too thin). Fill the two "Pending" sections from
-   `docs/research/bubble-review.md` and `crash-investigation.md`, add `discrete-systems.md` and
-   `weighted-graphs.md`, more figures. Brief: `docs/report/BRIEF.md`.
-3. Other review findings, not fixed yet (`docs/research/bubble-review.md`):
-   - ring-1 has no latch, so signals get taken and released repeatedly
-   - the queue estimate counts every lane
-   - `signals.csv` can't measure side-street delay or recovery time
-   - no tests for `DynamicBubble` itself
-
-## Research notes (docs/research/)
-- `real-world.md`: real systems use ETA triggers (~30-46 s, ~250 m); no standard gives a distance.
-- `papers.md`: no published work controls the neighbour ring around the route, so that is the thesis's novel part.
-- `discrete-systems.md`: discrete-event framing; Petri-net EV papers: Huang et al. 2015 is the closest prior work.
-- `weighted-graphs.md`: road graph and routing; EMVLight (Su et al. 2023) is the closest routing+preemption work.
-  Note: SUMO edge times include red-light waits, so the live replanner avoids signalised roads.
-- Many claims are tagged [UNVERIFIED]; check them before they go into the thesis.
-
-## Tools on this PC
-- venv: `~/diploma-sumo/venv` (SUMO 1.28, not on PATH).
-- Tests: `venv/bin/python -m unittest discover -s tests`.
-- VS Code: flatpak `com.visualstudio.code`.
-- Not set up yet: OmniRoute, Copilot CLI, Codex CLI (the free line-1 models from CLAUDE.md). Ask the user
-  before relying on them.
+## How to run
+- Batch: `TAG=main19 SCALE=1.9 SEEDS="..." ARMS="regular p100 p500 bubble" PAR=8 MAXTEMP=90 setsid nohup docs/peak22/driver.sh </dev/null >/dev/null 2>&1 &`
+  (always `setsid ... </dev/null`, or it dies with the shell). Live pool: `docs/peak22/autoscale.sh`.
+- Stop gently: `touch ~/diploma-sumo-runs/main19/STOP`. Status: `TAG=main19 docs/peak22/status.sh`.
+- Tests: `venv/bin/python -m unittest discover -s tests` (16 OK).
