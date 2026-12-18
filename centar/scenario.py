@@ -28,6 +28,7 @@ MAPS = {
     "centar": (BASE_DIR, "net.net.xml", "run.sumocfg"),
     "skopje": (BASE_DIR.parent / "skopje", "net.net.xml.gz", "skopje.sumocfg"),
     "skopjelite": (BASE_DIR.parent / "skopje", "skopjelite.net.xml", "skopjelite.sumocfg"),
+    "newskopje": (BASE_DIR.parent / "newskopje", "newskopje.net.xml", "newskopje.sumocfg"),
     "centar_karposh": (BASE_DIR.parent / "centar_karposh", "net.net.xml", "run.sumocfg"),
 }
 # Maps cut from a bigger one: census demand is made on the big map and cut to them.

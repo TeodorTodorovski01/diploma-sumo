@@ -1,0 +1,5 @@
+<configuration>
+  <input>
+    <net-file value="newskopje.net.xml"/>
+  </input>
+</configuration>
