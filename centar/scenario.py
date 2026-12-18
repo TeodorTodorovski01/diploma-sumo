@@ -400,6 +400,8 @@ def parse_args() -> argparse.Namespace:
                         help="cars re-route around jams every N s, the ambulance never (default: 0 = fixed routes)")
     parser.add_argument("--car-routing-algorithm", choices=("dijkstra", "astar"), default="dijkstra",
                         help="SUMO router for the cars' rerouting (astar avoids a SUMO crash; default: dijkstra)")
+    parser.add_argument("--stop-after-arrival", type=float, default=-1,
+                        help="end the run this many s after the ambulance arrives (default: -1 = run to --duration)")
     parser.add_argument(
         "--ambulance-model", choices=("bluelight", "plain"), default="bluelight",
         help="bluelight: may pass red, other cars form a rescue lane; "
@@ -820,6 +822,8 @@ def main() -> None:
                         "--car-routing-algorithm", options.car_routing_algorithm])
     if options.sumo_route:
         command.append("--sumo-route")
+    if options.stop_after_arrival >= 0:
+        command.extend(["--stop-after-arrival", f"{options.stop_after_arrival:g}"])
     if options.traffic_light_penalty is not None:
         command.extend([
             "--traffic-light-penalty",

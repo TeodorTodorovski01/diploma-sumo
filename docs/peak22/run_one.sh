@@ -2,7 +2,7 @@
 # run_one.sh ARM SEED: one Skopje Lite 2.2x peak run (cars reroute every 300 s), with guards.
 # Done marker: out/peak22/ARM/sSEED/done (only on rc 0). No marker = never ran, cut off or crashed -> redone;
 # a run that crashed twice (peak22/failed/ARM.sSEED) is skipped.
-P=$S/peak22; arm=$1 seed=$2; out=$S/out/peak22/$arm/s$seed
+P=$S/$TAG; arm=$1 seed=$2; out=$S/out/$TAG/$arm/s$seed
 log() { echo "$(date '+%F %T') $*" >> "$P/progress.log"; }
 [ -e "$out/done" ] && exit 0
 fails=$(cat "$P/failed/$arm.s$seed" 2>/dev/null || echo 0)   # crashed runs get one retry, then are skipped
@@ -21,9 +21,9 @@ done
 rm -rf "$out"
 log "start $arm s$seed"
 t=$(date +%s)
-"$JOB" peak22 "$arm" "$seed" \
-  --map skopjelite --demand census --start-hour 8 --duration 2700 --ambulance-depart 900 \
-  --demand-scale 2.2 --car-rerouting 300 $EXTRA > /dev/null 2>&1
+"$JOB" "$TAG" "$arm" "$seed" \
+  --map skopjelite --demand census --start-hour 8 --duration 3600 --ambulance-depart 900 \
+  --demand-scale $SCALE --car-rerouting 300 --stop-after-arrival 300 $EXTRA > /dev/null 2>&1
 rc=$?
 dur=$(grep -ho "duration = [0-9.]* s" "$out/log" 2>/dev/null | head -1)
 if [ "$rc" = 0 ]; then echo 0 > "$out/done"

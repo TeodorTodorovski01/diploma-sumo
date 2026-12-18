@@ -88,6 +88,8 @@ parser.add_argument("--car-rerouting", type=float, default=0,
                     help="cars re-route around jams every N s (0 = fixed routes)")
 parser.add_argument("--car-routing-algorithm", choices=("dijkstra", "astar"), default="dijkstra",
                     help="SUMO router of the cars' rerouting devices (astar avoids a SUMO 1.28/1.29 crash)")
+parser.add_argument("--stop-after-arrival", type=float, default=-1,
+                    help="end the run this many s after the ambulance arrives (-1 = run to --end-time)")
 parser.add_argument("--scenario-parameters", type=json.loads, default={})
 parser.add_argument("--end-time", type=float)
 parser.add_argument(
@@ -354,6 +356,7 @@ def run_once():
     ambulance_trip_seconds = None
     optimal_estimated_seconds = None
     last_plan, tracking = -1e9, False
+    arrived_at = None
     bubble = DynamicBubble(net, AMB, options.bubble_lookahead, options.bubble_depth, SIGNAL_EVENTS) if PREEMPT and options.controller == "bubble" else None
     traversed_edges = []
     traffic_metrics: dict[str, EdgeTrafficMetric] = {}
@@ -393,7 +396,11 @@ def run_once():
         if GUI and ambulance_present:
             time.sleep(GUI_SLOWDOWN_SLEEP)
 
+        if arrived_at is not None and options.stop_after_arrival >= 0 \
+                and t >= arrived_at + options.stop_after_arrival:
+            break  # cars' recovery window after the ambulance is over
         if AMB in traci.simulation.getArrivedIDList():
+            arrived_at = t
             if bubble:
                 bubble.release_all(t)
             if t0 is not None:
