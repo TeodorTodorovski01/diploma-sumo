@@ -1,0 +1,1489 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-18T22:28:32Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 479803481,
+  "lat": 42.0064220,
+  "lon": 21.3825263,
+  "tags": {
+    "amenity": "hospital",
+    "healthcare": "hospital",
+    "healthcare:speciality": "ophthalmology",
+    "name": "Eye Center VIZIA"
+  }
+},
+{
+  "type": "node",
+  "id": 1092272137,
+  "lat": 42.0080827,
+  "lon": 21.3388850,
+  "tags": {
+    "amenity": "hospital"
+  }
+},
+{
+  "type": "node",
+  "id": 1092272145,
+  "lat": 42.0077080,
+  "lon": 21.3381661,
+  "tags": {
+    "amenity": "hospital"
+  }
+},
+{
+  "type": "node",
+  "id": 1381604857,
+  "lat": 41.9703449,
+  "lon": 21.4420010,
+  "tags": {
+    "amenity": "hospital",
+    "name": "Болница за зависности"
+  }
+},
+{
+  "type": "node",
+  "id": 1747627317,
+  "lat": 41.9860650,
+  "lon": 21.4331367,
+  "tags": {
+    "amenity": "hospital"
+  }
+},
+{
+  "type": "node",
+  "id": 1850511011,
+  "lat": 42.0601589,
+  "lon": 21.4501059,
+  "tags": {
+    "amenity": "hospital",
+    "healthcare": "hospital",
+    "name": "Манолеви"
+  }
+},
+{
+  "type": "node",
+  "id": 4125379517,
+  "lat": 42.0009982,
+  "lon": 21.4128098,
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:postcode": "1000",
+    "addr:street": "Булевар Партизански Одреди",
+    "amenity": "hospital",
+    "healthcare": "hospital",
+    "name": "Центар за ментално здравје",
+    "name:en": "Center for mental health",
+    "operator": "Министерство за здравство"
+  }
+},
+{
+  "type": "node",
+  "id": 4125379518,
+  "lat": 42.0010726,
+  "lon": 21.4130411,
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:postcode": "1000",
+    "addr:street": "Булевар Партизански Одреди",
+    "amenity": "hospital",
+    "name": "ПЗУ „Д-р Горица“",
+    "name:en": "PZU \"D-r Gorica\""
+  }
+},
+{
+  "type": "node",
+  "id": 4138200603,
+  "lat": 42.0005964,
+  "lon": 21.4145316,
+  "tags": {
+    "amenity": "hospital",
+    "name": "Неуромедика",
+    "name:en": "Neuromedika"
+  }
+},
+{
+  "type": "node",
+  "id": 4512189989,
+  "lat": 42.0179859,
+  "lon": 21.3825697,
+  "tags": {
+    "addr:housenumber": "10",
+    "addr:postcode": "1000",
+    "addr:street": "Skupi22",
+    "amenity": "hospital",
+    "email": "medikacentar@yahoo.com",
+    "internet_access": "wlan",
+    "name": "Медика Центар",
+    "name:en": "Medica Centar",
+    "name:mk": "Медика Центар",
+    "opening_hours": "24/7",
+    "phone": "+38970206097"
+  }
+},
+{
+  "type": "node",
+  "id": 5130474890,
+  "lat": 41.9933702,
+  "lon": 21.4271939,
+  "tags": {
+    "amenity": "hospital",
+    "healthcare": "hospital",
+    "name": "Здравствен дом „Железничар“",
+    "name:en": "Železničar Health Centre"
+  }
+},
+{
+  "type": "node",
+  "id": 5600176621,
+  "lat": 42.0319727,
+  "lon": 21.4333393,
+  "tags": {
+    "amenity": "hospital",
+    "name:en": "bioenergy"
+  }
+},
+{
+  "type": "node",
+  "id": 7027084885,
+  "lat": 41.9919437,
+  "lon": 21.4235554,
+  "tags": {
+    "amenity": "hospital",
+    "check_date": "2025-12-28",
+    "healthcare": "hospital",
+    "name": "Стоматолошка Ординација",
+    "name:en": "Dentist"
+  }
+},
+{
+  "type": "node",
+  "id": 8434537936,
+  "lat": 41.9398219,
+  "lon": 21.5158516,
+  "tags": {
+    "addr:city": "Драчево",
+    "addr:housenumber": "28",
+    "addr:postcode": "1000",
+    "addr:street": "Димитар Гуштанов",
+    "amenity": "hospital",
+    "emergency": "no",
+    "healthcare": "hospital",
+    "healthcare:speciality": "general",
+    "name": "PZU \"Deona MM\"",
+    "operator": "Dr. Mira Miloseska",
+    "operator:type": "private",
+    "phone": "+389 2 2796-952"
+  }
+},
+{
+  "type": "node",
+  "id": 12222295022,
+  "lat": 41.9984700,
+  "lon": 21.4249674,
+  "tags": {
+    "amenity": "hospital",
+    "check_date": "2024-10-04",
+    "healthcare": "hospital",
+    "name": "Acibadem"
+  }
+},
+{
+  "type": "node",
+  "id": 12877170699,
+  "lat": 41.9929587,
+  "lon": 21.4258828,
+  "tags": {
+    "amenity": "hospital",
+    "check_date": "2025-05-31",
+    "healthcare": "hospital",
+    "name": "ПроМедика",
+    "payment:cash": "yes",
+    "payment:credit_cards": "yes",
+    "payment:debit_cards": "yes",
+    "wheelchair": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 28212175,
+  "center": {
+    "lat": 42.0029032,
+    "lon": 21.4025586
+  },
+  "nodes": [
+    309867133,
+    309867134,
+    8635010483,
+    309867135,
+    8635010470,
+    309867137,
+    3650810327,
+    13185716931,
+    309867133
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:street": "Булевар Партизански одреди",
+    "amenity": "hospital",
+    "emergency": "no",
+    "healthcare": "hospital",
+    "int_name": "Poliklinika Bukuresht",
+    "name": "Поликлиника Букурешт",
+    "phone": "+38923064088"
+  }
+},
+{
+  "type": "way",
+  "id": 28212201,
+  "center": {
+    "lat": 42.0057642,
+    "lon": 21.4037835
+  },
+  "nodes": [
+    309867277,
+    12144159518,
+    309867278,
+    4133414551,
+    4133414554,
+    309867279,
+    1868812091,
+    309867280,
+    1868812163,
+    1868813446,
+    309867277
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:housenumber": "бб",
+    "addr:postcode": "1020",
+    "addr:street": "Бледски Договор",
+    "amenity": "hospital",
+    "email": "info@bolnica.org.mk",
+    "emergency": "yes",
+    "fax": "+389 2 3072125",
+    "full_name": "Градска општа болница 8-ми Септември",
+    "healthcare": "hospital",
+    "healthcare:speciality": "general",
+    "int_name": "GOB 8-mi Septemvri",
+    "name": "ГОБ 8-ми Септември",
+    "old_name": "Воена Болница",
+    "operator": "Министерство за Здравство",
+    "operator:type": "government",
+    "phone": "+389 2 3087400",
+    "website": "https://bolnica.org.mk/",
+    "wheelchair": "yes",
+    "wikidata": "Q12905639",
+    "wikipedia": "mk:Воена болница"
+  }
+},
+{
+  "type": "way",
+  "id": 32299002,
+  "center": {
+    "lat": 42.0064272,
+    "lon": 21.3794289
+  },
+  "nodes": [
+    363454177,
+    363454179,
+    1875061197,
+    363454183,
+    363454177
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "87",
+    "addr:postcode": "1000",
+    "addr:street": "Влае",
+    "amenity": "hospital",
+    "building": "yes",
+    "name": "Неуромедика"
+  }
+},
+{
+  "type": "way",
+  "id": 32658092,
+  "center": {
+    "lat": 42.0193191,
+    "lon": 21.3722859
+  },
+  "nodes": [
+    367158765,
+    1870393404,
+    1870361973,
+    367158770,
+    367158771,
+    1870347282,
+    1870347276,
+    1870347271,
+    1870347255,
+    1870347275,
+    1870347278,
+    1870372878,
+    367158772,
+    1870372914,
+    367158757,
+    1870372870,
+    1870347257,
+    4502526763,
+    367158758,
+    1870372879,
+    1870372877,
+    367158760,
+    367158761,
+    367158763,
+    1870347270,
+    1870372891,
+    1870347280,
+    1870347285,
+    12735385080,
+    1870347259,
+    367158764,
+    367158765
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:housenumber": "бб",
+    "addr:postcode": "1000",
+    "addr:street": "Пролетерска",
+    "amenity": "hospital",
+    "email": "pbskopje@pbskopje.org.mk",
+    "fax": "+38923095601",
+    "healthcare": "hospital",
+    "healthcare:speciality": "psychiatry",
+    "name": "ЈЗУ Психијатриска болница „Скопје“",
+    "phone": "+38923095607",
+    "website": "https://pbskopje.org.mk/"
+  }
+},
+{
+  "type": "way",
+  "id": 32687572,
+  "center": {
+    "lat": 41.9886481,
+    "lon": 21.4223040
+  },
+  "nodes": [
+    367836127,
+    367836128,
+    13335900509,
+    367836129,
+    367836130,
+    13336162711,
+    13336162704,
+    367836132,
+    367836133,
+    13335900522,
+    367836135,
+    367836137,
+    367836139,
+    12877973687,
+    12877973688,
+    12877973689,
+    12877973690,
+    12877973691,
+    12877973692,
+    6724958093,
+    6724958094,
+    6724958095,
+    6724958096,
+    367836141,
+    6724958119,
+    3832632328,
+    5104528435,
+    367836145,
+    367836127
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:housenumber": "17",
+    "addr:postcode": "1000",
+    "addr:street": "Булевар Водњанска",
+    "alt_name": "Државна Болница;Drzavna Bolnica",
+    "amenity": "hospital",
+    "emergency": "yes",
+    "full_name": "Универзитетски Клинички центар Мајка Тереза",
+    "healthcare": "hospital",
+    "name": "Клинички центар Мајка Тереза",
+    "name:en": "Clinical center Mother Teresa",
+    "opening_hours": "24/7",
+    "phone": "+38923147147",
+    "website": "https://zdravstvo.gov.mk/"
+  }
+},
+{
+  "type": "way",
+  "id": 34159646,
+  "center": {
+    "lat": 41.9850723,
+    "lon": 21.4572961
+  },
+  "nodes": [
+    391826997,
+    12202930489,
+    391827000,
+    418782887,
+    418783009,
+    12202930487,
+    418783011,
+    418782888,
+    391827001,
+    12202930488,
+    391827002,
+    418782889,
+    418782890,
+    418783927,
+    418783928,
+    418783929,
+    418783930,
+    418782891,
+    418782892,
+    391826997
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:postcode": "1000",
+    "addr:street": "Коста Новаковиќ",
+    "amenity": "hospital",
+    "building": "yes",
+    "healthcare": "hospital",
+    "int_name": "Poliklinika Jane Sandaski",
+    "name": "Поликлиника Јане Сандански",
+    "name:en": "Polyclinic Jane Sandaski"
+  }
+},
+{
+  "type": "way",
+  "id": 38002612,
+  "center": {
+    "lat": 41.9890402,
+    "lon": 21.4621383
+  },
+  "nodes": [
+    446320919,
+    446320921,
+    446320922,
+    446320924,
+    446320919
+  ],
+  "tags": {
+    "addr:city": "Skopje",
+    "addr:postcode": "1000",
+    "addr:street": "Булевар Јане Сандански",
+    "amenity": "hospital",
+    "emergency": "no",
+    "healthcare": "hospital",
+    "healthcare:speciality": "orthopaedics",
+    "int_name": "Majchin Dom",
+    "name": "Мајчин Дом"
+  }
+},
+{
+  "type": "way",
+  "id": 38082546,
+  "center": {
+    "lat": 41.9948975,
+    "lon": 21.4049758
+  },
+  "nodes": [
+    447906076,
+    447906078,
+    447906079,
+    447906081,
+    447906076
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "44",
+    "addr:postcode": "1000",
+    "addr:street": "Миле Поп Јорданов",
+    "addr:street:en": "Mile Pop Jordanov",
+    "amenity": "hospital",
+    "building": "yes",
+    "check_date": "2025-05-29",
+    "name": "Рес Хумана ординација"
+  }
+},
+{
+  "type": "way",
+  "id": 126355598,
+  "center": {
+    "lat": 42.0140473,
+    "lon": 21.4045529
+  },
+  "nodes": [
+    6228086034,
+    1867119540,
+    1867119532,
+    9131183911,
+    1867119538,
+    14324313697,
+    4234366923,
+    9131183915,
+    709048954,
+    709048949,
+    4224249982,
+    14324344401,
+    14324344402,
+    14324344403,
+    4224250090,
+    4224250089,
+    14324344404,
+    14323389736,
+    14324344405,
+    14324344406,
+    14324344407,
+    14323389745,
+    14323389746,
+    369320549,
+    1400953447,
+    9131183908,
+    9131183909,
+    14324344412,
+    1400953433,
+    14324344408,
+    6228086034
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "5A",
+    "addr:postcode": "1000",
+    "addr:street": "Скупи",
+    "addr:street:en": "Skupi",
+    "amenity": "hospital",
+    "contact:facebook": "https://www.facebook.com/acibademsistinahospital/",
+    "contact:instagram": "https://www.instagram.com/acibademsistina/",
+    "contact:linkedin": "https://www.linkedin.com/company/acibadem-sistina/",
+    "contact:youtube": "https://m.youtube.com/@acibademsistina",
+    "email": "callcenter@acibademsistina.mk",
+    "emergency": "yes",
+    "healthcare": "hospital",
+    "name": "Клиничка Болница Аџибадем Систина",
+    "name:en": "Acibadem Sistina Hospital",
+    "name:sq": "Spitalit Klinik Acibadem Sistina",
+    "opening_hours": "24/7",
+    "operator:type": "private",
+    "phone": "+38923099500",
+    "website": "https://acibademsistina.mk/"
+  }
+},
+{
+  "type": "way",
+  "id": 152615769,
+  "center": {
+    "lat": 41.9997232,
+    "lon": 21.4002245
+  },
+  "nodes": [
+    1654231686,
+    1654231690,
+    5531578066,
+    5531578076,
+    5531578075,
+    5531578074,
+    5531578073,
+    5531578072,
+    5531578071,
+    5531578070,
+    1654231689,
+    5531578096,
+    5531578069,
+    5531578068,
+    5531578101,
+    5531578102,
+    5531578103,
+    5531578100,
+    5531578099,
+    5531578098,
+    5531578067,
+    1654231686
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:postcode": "1000",
+    "addr:street": "Букурешка",
+    "addr:street:en": "Bukureshka",
+    "amenity": "hospital",
+    "healthcare": "hospital",
+    "name": "Инвалидска комисија"
+  }
+},
+{
+  "type": "way",
+  "id": 164191033,
+  "center": {
+    "lat": 41.9956794,
+    "lon": 21.4234584
+  },
+  "nodes": [
+    1758468903,
+    5288522423,
+    13735028125,
+    5288522424,
+    1758468941,
+    1758468912,
+    1359271238,
+    1758468916,
+    1758468897,
+    1758468905,
+    1758468903
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "58",
+    "addr:postcode": "1000",
+    "addr:street": "Митрополит Теодосиј Гологанов",
+    "amenity": "hospital",
+    "building": "yes",
+    "healthcare": "hospital",
+    "int_name": "Studentska Poliklinika",
+    "name": "Студентска Поликлиника",
+    "official_name": "З.У. Студентска поликлиника на Универзитетот Св. Кирил и Методиј Скопје",
+    "opening_hours": "Mo-Fr 08:00-20:00; Sa 07:00-12:00",
+    "phone": "071 392 991;023130159",
+    "wheelchair": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 175160544,
+  "center": {
+    "lat": 42.0049712,
+    "lon": 21.4660475
+  },
+  "nodes": [
+    1857986072,
+    1857986094,
+    1857986108,
+    1857986099,
+    1857986072
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:postcode": "1000",
+    "amenity": "hospital",
+    "building": "office",
+    "healthcare": "hospital",
+    "name": "Амбуланта Авткоманда"
+  }
+},
+{
+  "type": "way",
+  "id": 175293043,
+  "center": {
+    "lat": 42.0083020,
+    "lon": 21.4596514
+  },
+  "nodes": [
+    1859079463,
+    1859079460,
+    1859079464,
+    1859079467,
+    4687780346,
+    4687780347,
+    13954529940,
+    1859079470,
+    1859079474,
+    13954529939,
+    1859079463
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "18",
+    "addr:postcode": "1000",
+    "addr:street": "16-та Македонска бригада",
+    "amenity": "hospital",
+    "building": "hospital",
+    "healthcare": "hospital",
+    "name": "РеМедика",
+    "name:en": "ReMedica",
+    "website": "https://remedika.com.mk/"
+  }
+},
+{
+  "type": "way",
+  "id": 175293044,
+  "center": {
+    "lat": 42.0087714,
+    "lon": 21.4594254
+  },
+  "nodes": [
+    1859079465,
+    1859079469,
+    1859079466,
+    1859079474,
+    1859079470,
+    12883286945,
+    1859079472,
+    1859079473,
+    1859079462,
+    1859079468,
+    1859079465
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:postcode": "1000",
+    "amenity": "hospital",
+    "building": "hospital",
+    "healthcare": "hospital",
+    "int_name": "Poliklinika Zhelezara",
+    "name": "Поликлиника Железара",
+    "name:en": "Polyclinic Železara"
+  }
+},
+{
+  "type": "way",
+  "id": 175388844,
+  "center": {
+    "lat": 42.0035428,
+    "lon": 21.4408996
+  },
+  "nodes": [
+    1859857540,
+    1859857549,
+    1859857520,
+    1859857557,
+    1859857504,
+    1859857499,
+    1859857530,
+    1859857559,
+    1859857523,
+    1859857562,
+    1859857512,
+    1859857526,
+    1859857561,
+    1859857524,
+    1859857540
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:postcode": "1000",
+    "amenity": "hospital",
+    "building": "hospital",
+    "healthcare": "hospital",
+    "name": "Поликлиника Бит Пазар",
+    "name:sq": "Poliklinika Bit Pazar"
+  }
+},
+{
+  "type": "way",
+  "id": 175516639,
+  "center": {
+    "lat": 41.9951890,
+    "lon": 21.4205409
+  },
+  "nodes": [
+    1860925731,
+    4151702373,
+    1860925748,
+    1860925752,
+    1860925759,
+    1860925726,
+    4151702381,
+    1860925728,
+    1860925725,
+    1860925750,
+    1860925758,
+    4151702372,
+    1860925731
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:postcode": "1000",
+    "addr:street": "Митрополит Теодосиј Гологанов",
+    "alt_name": "Поликлиника Идадија - Млин Балкан",
+    "amenity": "hospital",
+    "building": "yes",
+    "emergency": "yes",
+    "healthcare": "hospital",
+    "int_name": "Poliklinika Idadija",
+    "name": "Поликлиника Идадија"
+  }
+},
+{
+  "type": "way",
+  "id": 175892204,
+  "center": {
+    "lat": 42.0208785,
+    "lon": 21.4444085
+  },
+  "nodes": [
+    1864488368,
+    1864488392,
+    1864488365,
+    1864488297,
+    1864488318,
+    13825679291,
+    1864488367,
+    1864488322,
+    1864488278,
+    1864488368
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "5",
+    "addr:postcode": "1000",
+    "addr:street": "Втора Македонска Бригада",
+    "alt_name:en": "Polyclinic Čair",
+    "amenity": "hospital",
+    "emergency": "yes",
+    "healthcare": "hospital",
+    "int_name": "Poliklinika Chair",
+    "name": "Поликлиника Чаир",
+    "name:en": "Polyclinic Chair",
+    "opening_hours": "24/7",
+    "phone": "02 2611506"
+  }
+},
+{
+  "type": "way",
+  "id": 175905539,
+  "center": {
+    "lat": 42.0108228,
+    "lon": 21.4396926
+  },
+  "nodes": [
+    1864640050,
+    13105818457,
+    1864640124,
+    1864640106,
+    13105818455,
+    13105818456,
+    1864640047,
+    1864640014,
+    1864640020,
+    1864640114,
+    1864640056,
+    1864640012,
+    1864640074,
+    1864640032,
+    1864640003,
+    1864640036,
+    1864640050
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "3",
+    "addr:postcode": "1000",
+    "addr:street": "Коста Абрашевиќ",
+    "alt_name": "Гинекологија Чаир",
+    "amenity": "hospital",
+    "building": "yes",
+    "contact:phone": "+38922600801",
+    "healthcare": "hospital",
+    "name": "Гинеколошко акушерска болница-Чаир ''Мајка Тереза'''"
+  }
+},
+{
+  "type": "way",
+  "id": 176173911,
+  "center": {
+    "lat": 41.9915110,
+    "lon": 21.4134912
+  },
+  "nodes": [
+    1867272078,
+    1867268181,
+    358090036,
+    1867268183,
+    1867268154,
+    5078223567,
+    5078223557,
+    1867268159,
+    1867272083,
+    1867272078
+  ],
+  "tags": {
+    "amenity": "hospital",
+    "name": "Завод за физикална медицина и рехабилитација"
+  }
+},
+{
+  "type": "way",
+  "id": 176293213,
+  "center": {
+    "lat": 42.0306965,
+    "lon": 21.4456894
+  },
+  "nodes": [
+    1868404709,
+    1868404705,
+    1868404552,
+    1868404546,
+    1868404709
+  ],
+  "tags": {
+    "amenity": "hospital",
+    "name": "Амбуланта Бутел"
+  }
+},
+{
+  "type": "way",
+  "id": 177404394,
+  "center": {
+    "lat": 42.0055027,
+    "lon": 21.5043272
+  },
+  "nodes": [
+    1878627325,
+    5067098012,
+    1878627245,
+    1878627235,
+    1878627291,
+    1878627247,
+    1878627320,
+    1878627234,
+    1878627323,
+    1878627284,
+    1878627286,
+    5014935667,
+    1878627334,
+    1878627338,
+    1878627325
+  ],
+  "tags": {
+    "addr:city": "Скопје",
+    "addr:street": "Методија Андонов Ченто",
+    "amenity": "hospital",
+    "building": "yes",
+    "healthcare": "hospital",
+    "int_name": "Poliklinika Chento",
+    "name": "Поликлиника Ченто"
+  }
+},
+{
+  "type": "way",
+  "id": 179747888,
+  "center": {
+    "lat": 41.9874929,
+    "lon": 21.4414639
+  },
+  "nodes": [
+    1901878252,
+    1901878132,
+    3787571417,
+    3787571405,
+    3787571432,
+    1901878297,
+    4520377165,
+    4520377168,
+    1901878160,
+    14091878053,
+    1901878252
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:housenumber": "18",
+    "addr:postcode": "1000",
+    "addr:street": "Трета македонска бригада",
+    "amenity": "hospital",
+    "healthcare": "hospital",
+    "int_name": "Centar za Javno Zdravje Skopje - Prolet",
+    "name": "Центар за Јавно Здравје Скопје - Пролет",
+    "phone": "02 3298 667",
+    "website": "https://www.cph.mk/"
+  }
+},
+{
+  "type": "way",
+  "id": 185377843,
+  "center": {
+    "lat": 42.0074094,
+    "lon": 21.3753090
+  },
+  "nodes": [
+    1959703554,
+    1959703585,
+    1959703586,
+    1959703557,
+    1959703560,
+    1959703583,
+    1959703580,
+    1959703582,
+    1959703576,
+    1959703563,
+    1959703588,
+    1959703579,
+    1959703554
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "56",
+    "addr:postcode": "1000",
+    "addr:street": "Петар Чаулев",
+    "amenity": "hospital",
+    "building": "public",
+    "emergency": "ambulance_station",
+    "name": "Амбуланта Влае"
+  }
+},
+{
+  "type": "way",
+  "id": 408840915,
+  "center": {
+    "lat": 42.0041317,
+    "lon": 21.4034577
+  },
+  "nodes": [
+    4107484486,
+    4107484487,
+    5296448627,
+    5296448628,
+    5296448629,
+    5296448630,
+    4107484488,
+    4107484889,
+    4107484486
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:housenumber": "8",
+    "addr:postcode": "1020",
+    "addr:street": "Бледски Договор",
+    "amenity": "hospital",
+    "building": "hospital",
+    "email": "infosalter@zmc.mk",
+    "emergency": "yes",
+    "emergency:phone": "15789",
+    "healthcare": "hospital",
+    "name": "Клиничла Болница Жан Митрев",
+    "name:en": "Zan Mitrev Clinic",
+    "phone": "+389 2 3091 484",
+    "website": "https://zmc.mk/"
+  }
+},
+{
+  "type": "way",
+  "id": 474923330,
+  "center": {
+    "lat": 42.0085427,
+    "lon": 21.4597733
+  },
+  "nodes": [
+    4127878236,
+    12969574801,
+    4127878248,
+    4127878233,
+    4127878238,
+    4127878230,
+    12969574802,
+    12969574803,
+    12969574804,
+    12969574805,
+    4127878254,
+    4405714510,
+    13961212063,
+    4405714511,
+    13961212065,
+    13961212064,
+    4169364053,
+    4687780349,
+    4687780350,
+    4687780351,
+    4687780352,
+    4127878236
+  ],
+  "tags": {
+    "amenity": "hospital",
+    "healthcare": "hospital"
+  }
+},
+{
+  "type": "way",
+  "id": 956043144,
+  "center": {
+    "lat": 42.0045372,
+    "lon": 21.3441586
+  },
+  "nodes": [
+    8848265022,
+    8848265026,
+    8848265047,
+    8848265023,
+    8848265024,
+    5805203048,
+    8848265025,
+    8848265022
+  ],
+  "tags": {
+    "addr:city": "Скопје",
+    "addr:postcode": "1000",
+    "addr:street": "Алекса Демниевски",
+    "amenity": "hospital",
+    "email": "nmk@santeplusgroup.com",
+    "healthcare": "hospital",
+    "name": "Санте Плус",
+    "name:en": "Sante Plus",
+    "phone": "+38925112016",
+    "website": "https://www.santeplusgroup.com/mk"
+  }
+},
+{
+  "type": "way",
+  "id": 956044200,
+  "center": {
+    "lat": 42.0043249,
+    "lon": 21.3451458
+  },
+  "nodes": [
+    8848283632,
+    8848283633,
+    8848283634,
+    8848283635,
+    8848283636,
+    8848283637,
+    8848283638,
+    8848283632
+  ],
+  "tags": {
+    "addr:city": "Skopje",
+    "addr:housenumber": "1",
+    "addr:postcode": "1000",
+    "addr:street": "Сремски Фронт",
+    "amenity": "hospital",
+    "building": "hospital",
+    "email": "info@eeh.mk;info@eeh.com.mk",
+    "healthcare": "hospital",
+    "healthcare:speciality": "ophthalmology",
+    "mobile": "+38970309126",
+    "name": "Европска очна болница",
+    "name:en": "European Eye hosiptal",
+    "phone": "+38922050999;+38922034994",
+    "website": "https://www.eeh.com.mk/"
+  }
+},
+{
+  "type": "way",
+  "id": 1282252332,
+  "center": {
+    "lat": 41.9391569,
+    "lon": 21.5148884
+  },
+  "nodes": [
+    11899331792,
+    11899331793,
+    11899331794,
+    12144545030,
+    12144545038,
+    11899331795,
+    11899331796,
+    11899331797,
+    11899331798,
+    11899331799,
+    11899331800,
+    12144545009,
+    11899331801,
+    11899331802,
+    11899331803,
+    12144545015,
+    12144545014,
+    11899331792
+  ],
+  "tags": {
+    "addr:city": "Скопје",
+    "addr:street": "Бранко Заревски",
+    "amenity": "hospital",
+    "building": "hospital",
+    "healthcare": "hospital",
+    "int_name": "Poliklinika Drachevo",
+    "name": "Поликлиника Драчево",
+    "name:en": "Polyclinic Drachevo"
+  }
+},
+{
+  "type": "way",
+  "id": 1373663480,
+  "center": {
+    "lat": 42.0302593,
+    "lon": 21.3501594
+  },
+  "nodes": [
+    12718308210,
+    12718308211,
+    12718308212,
+    12718308213,
+    12718308210
+  ],
+  "tags": {
+    "addr:city": "Скопје",
+    "addr:housenumber": "1 59Б",
+    "addr:place": "Ново Село",
+    "addr:postcode": "1000",
+    "amenity": "hospital",
+    "healthcare": "hospital",
+    "name": "Стоматолошка ординација Estetic dentamed"
+  }
+},
+{
+  "type": "way",
+  "id": 1395736603,
+  "center": {
+    "lat": 42.0032809,
+    "lon": 21.3292290
+  },
+  "nodes": [
+    12919373700,
+    12919402701,
+    12919402702,
+    12919402728,
+    12919402703,
+    12919402704,
+    12919402705,
+    12919402706,
+    12919402707,
+    12919402708,
+    12919402709,
+    12919402710,
+    12919402711,
+    12919402712,
+    12919402713,
+    12919402714,
+    13288968257,
+    12919402715,
+    12919402729,
+    13288968256,
+    13288968255,
+    13288968254,
+    12919402716,
+    12919402717,
+    12919402718,
+    12919402719,
+    12919402720,
+    12919402721,
+    12919402723,
+    12919402724,
+    12919402725,
+    12954279806,
+    12919402727,
+    12182467041,
+    2324448997,
+    12919373690,
+    2324448921,
+    2324421902,
+    12919373700
+  ],
+  "tags": {
+    "amenity": "hospital",
+    "healthcare": "hospital",
+    "name": "Поликлиника Сарај",
+    "name:en": "Saraj Polyclinic"
+  }
+},
+{
+  "type": "way",
+  "id": 1562960901,
+  "center": {
+    "lat": 41.9903149,
+    "lon": 21.4049156
+  },
+  "nodes": [
+    14225230439,
+    14225230440,
+    14225230450,
+    14225230441,
+    14225230442,
+    14225230443,
+    14225230444,
+    14225230445,
+    5074854951,
+    446285701,
+    5287633690,
+    5074854949,
+    14225230449,
+    14225230448,
+    14225230446,
+    5287633671,
+    5074854971,
+    5074854937,
+    14225230447,
+    14225230453,
+    14225230451,
+    14225230439
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "бб",
+    "addr:postcode": "1000",
+    "addr:street": "Козле",
+    "amenity": "hospital",
+    "email": "ukkozle@ukrzdkozle.mk",
+    "emergency": "yes",
+    "healthcare": "hospital",
+    "int_name": "Detska bolnica Kozle",
+    "mobile": "+38976491359",
+    "name": "Детска болница Козле",
+    "name:en": "Kozle Children's Hospital",
+    "name:sq": "Spitali i fëmijëve Kozle",
+    "official_name": "Универзитетска клиника за респираторни заболувања кај децата Козле",
+    "official_name:en": "University Clinic for Respiratory Diseases in Children Kozle",
+    "official_name:sq": "Klinika Universitare e Sëmundjeve Respiratore te Fëmijët Kozle",
+    "opening_hours": "24/7",
+    "website": "https://www.ukrzdkozle.mk/"
+  }
+},
+{
+  "type": "way",
+  "id": 1573331666,
+  "center": {
+    "lat": 42.0384616,
+    "lon": 21.4245598
+  },
+  "nodes": [
+    14330763598,
+    14330763599,
+    14330763600,
+    14330774701,
+    14330763598
+  ],
+  "tags": {
+    "amenity": "hospital",
+    "building": "hospital",
+    "healthcare": "hospital",
+    "name": "Поликлиника Шуто Оризари"
+  }
+},
+{
+  "type": "relation",
+  "id": 2963885,
+  "center": {
+    "lat": 42.0094759,
+    "lon": 21.3627697
+  },
+  "members": [
+    {
+      "type": "way",
+      "ref": 32302800,
+      "role": "outer"
+    },
+    {
+      "type": "way",
+      "ref": 223427540,
+      "role": "inner"
+    }
+  ],
+  "tags": {
+    "addr:city": "Скопје",
+    "addr:housenumber": "177",
+    "addr:postcode": "1000",
+    "addr:street": "Булевар Партизански одреди",
+    "amenity": "hospital",
+    "building": "yes",
+    "healthcare": "hospital",
+    "int_name": "Poliklinika Gjorche Petrov",
+    "name": "Поликлиника Ѓорче Петров",
+    "phone": "+389 02 2031022",
+    "type": "multipolygon"
+  }
+},
+{
+  "type": "relation",
+  "id": 4081495,
+  "center": {
+    "lat": 41.9927098,
+    "lon": 21.4343031
+  },
+  "members": [
+    {
+      "type": "way",
+      "ref": 32490168,
+      "role": "outer"
+    }
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "53",
+    "addr:postcode": "1000",
+    "addr:street": "11-ти Октомври",
+    "amenity": "hospital",
+    "building": "yes",
+    "building:levels": "3",
+    "full_name": "ЈЗУ Универзитетска клиника по хируршки болести „Св. Наум Охридски“",
+    "healthcare": "hospital",
+    "int_name": "Gradska Bolnica",
+    "name": "Градска болница",
+    "name:en": "City Hospital",
+    "name:mk": "Градска болница",
+    "phone": "+3892 323 5020",
+    "type": "multipolygon",
+    "website": "http://www.gradskahirurgija.org.mk"
+  }
+},
+{
+  "type": "relation",
+  "id": 6623259,
+  "center": {
+    "lat": 41.9891358,
+    "lon": 21.4375764
+  },
+  "members": [
+    {
+      "type": "way",
+      "ref": 163061816,
+      "role": "outer"
+    },
+    {
+      "type": "way",
+      "ref": 445298158,
+      "role": "inner"
+    }
+  ],
+  "tags": {
+    "addr:city": "Cкoпje",
+    "addr:city:en": "Skopje",
+    "addr:country": "MK",
+    "addr:housenumber": "77",
+    "addr:postcode": "1000",
+    "addr:street": "Славко Јаневски",
+    "amenity": "hospital",
+    "building": "hospital",
+    "healthcare": "hospital",
+    "name": "Поликлиника МВР",
+    "name:en": "Poliklinika MVR",
+    "phone": "023161658",
+    "type": "multipolygon"
+  }
+}
+
+  ]
+}

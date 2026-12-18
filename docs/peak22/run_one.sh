@@ -22,7 +22,7 @@ rm -rf "$out"
 log "start $arm s$seed"
 t=$(date +%s)
 "$JOB" "$TAG" "$arm" "$seed" \
-  --map skopjelite --demand census --start-hour 8 --duration 3600 --ambulance-depart 900 \
+  --map newskopje --demand census --start-hour 8 --duration 3600 --ambulance-depart 900 \
   --demand-scale $SCALE --car-rerouting 300 --stop-after-arrival 300 $EXTRA > /dev/null 2>&1
 rc=$?
 dur=$(grep -ho "duration = [0-9.]* s" "$out/log" 2>/dev/null | head -1)
