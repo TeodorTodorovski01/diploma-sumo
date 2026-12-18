@@ -18,5 +18,6 @@ cat > "$d/kernel-metadata.json" <<J
  "kernel_type": "script", "is_private": true, "enable_gpu": false, "enable_internet": true,
  "dataset_sources": [], "competition_sources": [], "kernel_sources": []}
 J
-kaggle kernels push -p "$d"
+out=$(kaggle kernels push -p "$d" 2>&1); echo "$out"
+! grep -qi error <<< "$out" || exit 1   # the CLI exits 0 even when Kaggle refuses
 echo "pushed $user/$slug: seeds $seeds, scale $scale, PAR $par, commit ${commit:0:7}"

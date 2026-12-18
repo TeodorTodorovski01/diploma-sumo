@@ -86,7 +86,7 @@ parser.add_argument("--route-cost", choices=("live", "bubble"), default="live",
                          "signal, the time the bubble predicts for the ambulance")
 parser.add_argument("--car-rerouting", type=float, default=0,
                     help="cars re-route around jams every N s (0 = fixed routes)")
-parser.add_argument("--car-routing-algorithm", choices=("dijkstra", "astar"), default="dijkstra",
+parser.add_argument("--car-routing-algorithm", choices=("dijkstra", "astar", "CH", "CHWrapper"), default="dijkstra",
                     help="SUMO router of the cars' rerouting devices (astar avoids a SUMO 1.28/1.29 crash)")
 parser.add_argument("--stop-after-arrival", type=float, default=-1,
                     help="end the run this many s after the ambulance arrives (-1 = run to --end-time)")

@@ -398,7 +398,7 @@ def parse_args() -> argparse.Namespace:
                              "predicted time on roads that end at a signal (needs --controller bubble)")
     parser.add_argument("--car-rerouting", type=float, default=0,
                         help="cars re-route around jams every N s, the ambulance never (default: 0 = fixed routes)")
-    parser.add_argument("--car-routing-algorithm", choices=("dijkstra", "astar"), default="dijkstra",
+    parser.add_argument("--car-routing-algorithm", choices=("dijkstra", "astar", "CH", "CHWrapper"), default="dijkstra",
                         help="SUMO router for the cars' rerouting (astar avoids a SUMO crash; default: dijkstra)")
     parser.add_argument("--stop-after-arrival", type=float, default=-1,
                         help="end the run this many s after the ambulance arrives (default: -1 = run to --duration)")
