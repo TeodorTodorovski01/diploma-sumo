@@ -1,38 +1,33 @@
-"""Dynamic bubble: proactive clearing of the route corridor ahead of the ambulance.
+"""Bubble: the signals around the ambulance's route show what the ambulance needs, always.
+Spec (the user's words and the rules): docs/BUBBLE-SPEC.md.
 
-Ring 1: the next `lookahead` signals on the ambulance's route. Rings 2..depth+1: signals
-one more junction out each time, that drain the side exits or feed the cross streets;
-a signal already used by an inner ring is skipped, and each ring pushes half as hard. Each active
-signal shows the program phase that best moves cars off the corridor and holds back
-cars entering it; the ambulance's own link always wins. A signal is activated when
-the queue ahead would take longer to clear than the ambulance needs to get there. Route signals
-hold until the ambulance has passed; outer rings give up after MAX_HOLD.
-When the ambulance stops making progress (jam ahead), the bubble widens by one ring every
-STALL_SECONDS (up to MAX_WIDEN) to drain the exits further out, and shrinks back once it moves.
-No signal is held longer than MAX_PRESENCE (a real controller's "max presence" safety timer).
+Window: the next D signalised junctions on the remaining route (D = lookahead, default 3).
+Rings: from every window junction, every street that is not on the route is followed to the
+first signalised junction (ring 1); from those the same again (ring 2) ... W rings (W = depth).
+Route junction: the route approach shows green, everything else red. Ring junction: the
+approach that arrives from the junction nearer the route shows green, everything else red.
+Every green that turns red shows YELLOW seconds of yellow first.
+Stuck on a green for 10 s: D += 2, W += 1, and again every 10 s, until the signal is passed.
 """
+
+import copy
+import math
 
 import traci
 
-LOOKAHEAD = 3            # default signals on the route: current, next, +1
-DEPTH = 1                # default neighbour rings around the route junctions
-RING_DECAY = 0.5         # each ring further out pushes half as hard
+LOOKAHEAD = 3            # default window: signalised junctions ahead on the route
+DEPTH = 1                # default rings around them
+YELLOW = 3.0             # [s] yellow before a green turns red
+WALK_LIMIT = 1000.0      # [m] implementation guard: a street walk gives up after this length
+# Preemption (control.py) arms: the ambulance is not moving for ~10 s (GPS preemption patents),
+# and a "max presence" safety timer; see docs/research/real-world.md, section 7.
+STALL_SECONDS = 10.0     # [s] window for the no-progress check
+STALL_METERS = 5.0       # [m] less than this driven in the window = stalled
+MAX_PRESENCE = 120.0     # [s] longest takeover of any signal (fixed preemption only)
+# predicted_seconds (--route-cost bubble)
 HEADWAY = 2.0            # [s] per queued car to discharge
 STARTUP = 2.0            # [s] start-up lost time
 MARGIN = 5.0             # [s] act this much earlier than strictly needed
-ALWAYS_WITHIN = 120.0    # [m] always act this close to a route signal
-YELLOW = 3.0             # [s] yellow before every switch
-MAX_HOLD = 60.0          # [s] longest takeover of an outer-ring signal (route signals: until the ambulance passes)
-COOLDOWN = 20.0          # [s] normal operation forced after MAX_HOLD
-AMBULANCE_LINK = 1000.0  # score of the ambulance's own link
-# Real systems drop the call when the vehicle shows no motion for ~10 s (GPS preemption
-# patents) and have a "max presence" safety timer; see docs/research/real-world.md, section 7.
-STALL_SECONDS = 10.0     # [s] window for the no-progress check
-STALL_METERS = 5.0       # [m] less than this driven in the window = stalled
-MAX_PRESENCE = 120.0     # [s] longest takeover of any signal, route signals too
-MAX_WIDEN = 2            # extra rings the bubble may add while the ambulance is stalled
-BLOCKER_QUEUE = 20       # cars followed ahead of a stalled ambulance to find the queue's front
-BLOCKER_GAP = 20.0       # [m] a larger gap ends the queue
 
 
 class Stall:
@@ -87,171 +82,193 @@ def predicted_seconds(free_seconds: float, halting: int, lookahead: int = LOOKAH
     return free_seconds + max(0.0, queue_seconds(halting) + MARGIN - lookahead * free_seconds)
 
 
+def _heading(a, b) -> float:
+    return math.atan2(b[1] - a[1], b[0] - a[0])
+
+
+def _turn(into, out) -> float:
+    """Absolute turn angle from the end of edge `into` to the start of edge `out`."""
+    s_in, s_out = into.getShape(), out.getShape()
+    d = _heading(s_out[0], s_out[1]) - _heading(s_in[-2], s_in[-1])
+    return abs((d + math.pi) % (2 * math.pi) - math.pi)
+
+
+def _continue(candidates, name):
+    """Of the edges that continue a street, the one with the smallest turn (same name first)."""
+    same = [(t, e) for t, e in candidates if name and e.getName() == name]
+    return min(same or candidates, key=lambda c: c[0])[1] if candidates else None
+
+
 class DynamicBubble:
     def __init__(self, net, ambulance_id: str, lookahead: int = LOOKAHEAD, depth: int = DEPTH,
                  events: list | None = None):
         if lookahead < 1 or depth < 0:
             raise ValueError("bubble lookahead must be >= 1 and depth >= 0")
-        self.amb, self.lookahead, self.depth = ambulance_id, lookahead, depth
-        # edge id -> [(tls, link, in_lane, out_lane)] for links leaving / entering that edge
-        self.links_from: dict[str, list] = {}
-        # Lanes discharge side by side, so an edge's queue is its longest lane, not the sum.
-        self.edge_lanes = {e.getID(): [lane.getID() for lane in e.getLanes()] for e in net.getEdges()}
-        self.links_into: dict[str, list] = {}
-        self.tls_links: dict[str, list] = {}
+        self.net, self.amb, self.lookahead, self.depth = net, ambulance_id, lookahead, depth
+        self.tls_of_node: dict[str, str] = {}   # junction node -> its signal
+        self.nodes_of_tls: dict[str, set] = {}  # signal -> its junction nodes
+        self.tls_of_edge: dict[str, str] = {}   # approach edge -> signal at its end
+        self.tls_links: dict[str, list] = {}    # tls -> [(link, in_edge, out_edge, in_lane)]
         for tls in net.getTrafficLights():
             for in_lane, out_lane, link in tls.getConnections():
-                item = (tls.getID(), link, in_lane.getID(), out_lane.getID())
-                self.links_from.setdefault(in_lane.getEdge().getID(), []).append(item)
-                self.links_into.setdefault(out_lane.getEdge().getID(), []).append(item)
-                self.tls_links.setdefault(tls.getID(), []).append(item)
-        self.active: dict[str, dict] = {}   # tls -> {program, since, yellow_until, target}
-        self.cooldown: dict[str, float] = {}
-        self.latched: set[str] = set()  # route signals called and not yet passed
-        self.lockout: dict[str, float] = {}  # tls -> until: after MAX_PRESENCE, route signals too
+                edge = in_lane.getEdge()
+                self.tls_of_node[edge.getToNode().getID()] = tls.getID()
+                self.nodes_of_tls.setdefault(tls.getID(), set()).add(edge.getToNode())
+                self.tls_of_edge[edge.getID()] = tls.getID()
+                self.tls_links.setdefault(tls.getID(), []).append(
+                    (link, edge.getID(), out_lane.getEdge().getID(), in_lane.getID()))
+        self.level, self.stuck_tls, self.level_since = 0, None, 0.0  # escalation
         self.stall = Stall(ambulance_id)
-        self.widen, self.widened_at = 0, 0.0  # extra rings while stalled
-        self.blocker = None  # off-route signal the queue's front car waits at (while stalled)
+        self.active: dict[str, dict] = {}   # tls -> {program, phases, since, yellow_until, mode}
         self.releasing: dict[str, tuple] = {}  # tls -> (until, program, phase): yellow before handing back
-        self.ring1: set[str] = set()  # route signals wanted this step: no MAX_HOLD for them
         self.touched: set[str] = set()
         self.events = events if events is not None else []  # (time, tls, "bubble", event, seconds)
         self.hold_seconds = 0.0
 
     # ---------- plan ----------
-    def _corridor(self):
-        """Route edges ahead up to the edge after the last looked-ahead signal, plus the
-        upcoming route signals as (tls, link, distance)."""
-        route = traci.vehicle.getRoute(self.amb)
-        index = traci.vehicle.getRouteIndex(self.amb)
-        upcoming = traci.vehicle.getNextTLS(self.amb)[:self.lookahead]
+    def _walk(self, start, forward: bool, blocked: set):
+        """Follow a street from `start` (leaving a junction if forward, arriving at it if not)
+        through unsignalised junctions to the first signal. Returns (tls, last edge) or None."""
+        edge, length = start, 0.0
+        while True:
+            length += edge.getLength()
+            node = edge.getToNode() if forward else edge.getFromNode()
+            if node.getID() in self.tls_of_node:
+                return self.tls_of_node[node.getID()], edge
+            if length >= WALK_LIMIT:
+                return None
+            if forward:
+                options = [(_turn(edge, e), e) for e in node.getOutgoing()
+                           if e.getID() not in blocked and e.getToNode() != edge.getFromNode()]
+            else:
+                options = [(_turn(e, edge), e) for e in node.getIncoming()
+                           if e.getID() not in blocked and e.getFromNode() != edge.getToNode()]
+            edge = _continue(options, edge.getName())
+            if edge is None:
+                return None
+
+    @staticmethod
+    def _reverse(edge):
+        back = [e for e in edge.getToNode().getOutgoing() if e.getToNode() == edge.getFromNode()]
+        same = [e for e in back if e.getName() == edge.getName()]
+        return (same or back or [None])[0]
+
+    def plan(self, route: list, index: int, lookahead: int, depth: int):
+        """{tls: {"ring": k, "approach": route edges | None, "from": edge | None, "toward": edge | None}}
+        for the window (ring 0) and its rings, in the order of distance from the ambulance."""
         ahead = route[max(index, 0):]
-        corridor, signals_seen = [], 0
-        route_tls = {tls for tls, *_ in upcoming}
+        window: dict[str, dict] = {}
         for edge in ahead:
-            corridor.append(edge)
-            if signals_seen == len(upcoming):
-                break  # this is the exit edge after the last signal
-            if any(item[0] in route_tls for item in self.links_from.get(edge, [])):
-                signals_seen += 1
-        return corridor, upcoming
-
-    def _blocker(self, route_tls: set[str]):
-        """While the ambulance is stalled: if the front car of its queue waits at a signal that is
-        not on the ambulance's route (it turns elsewhere), return (tls, link, road it waits to enter)."""
-        head = self.amb
-        for _ in range(BLOCKER_QUEUE):
-            leader = traci.vehicle.getLeader(head, BLOCKER_GAP)
-            if not leader or not leader[0]:
-                break
-            head = leader[0]
-        if head == self.amb:
-            return None
-        ahead = traci.vehicle.getNextTLS(head)
-        if not ahead or ahead[0][0] in route_tls:
-            return None
-        tls, link = ahead[0][0], ahead[0][1]
-        out_edge = next((out.rsplit("_", 1)[0] for _t, i, _in, out in self.tls_links.get(tls, ()) if i == link), None)
-        return (tls, link, out_edge) if out_edge else None
-
-    def _wanted(self, now: float, stalled: bool = False):
-        """Return {tls: link_scores} for the signals to take over this step."""
-        corridor, upcoming = self._corridor()
-        corridor_set = set(corridor)
-        halting = traci.lane.getLastStepHaltingNumber
-        speed = max(traci.vehicle.getAllowedSpeed(self.amb), 1.0)
-
-        # How stuck: queued cars on the corridor up to each upcoming signal.
-        wanted_ring1 = []
-        for tls, link, distance, _state in upcoming:
-            queue_ahead = 0
-            for edge in corridor:
-                queue_ahead += max((halting(lane) for lane in self.edge_lanes.get(edge, ())), default=0)
-                if any(item[0] == tls for item in self.links_from.get(edge, [])):
+            tls = self.tls_of_edge.get(edge)
+            if tls and tls not in window:  # a junction the route crosses twice: its next visit counts
+                if len(window) == lookahead:
                     break
-            # Latched: once called, a route signal is held until the ambulance passes it (it leaves
-            # `upcoming`), as real systems do; a draining queue must not release and retake it.
-            if tls in self.latched or distance <= ALWAYS_WITHIN or \
-                    distance / speed <= queue_seconds(queue_ahead) + MARGIN:
-                wanted_ring1.append((tls, link))
-        self.latched = {tls for tls, _ in wanted_ring1}
+                window[tls] = {"ring": 0, "approach": {edge}, "from": None, "toward": None}
+        plan, blocked = dict(window), set(route)
+        frontier = [(tls, set()) for tls in window]  # (junction, edges that lead back to its parent)
+        for ring in range(1, depth + 1):
+            found = []
+            for tls, back in frontier:
+                for node in self.nodes_of_tls[tls]:
+                    streets = [(e, True) for e in node.getOutgoing()] + \
+                              [(e, False) for e in node.getIncoming()]
+                    for edge, forward in streets:
+                        if edge.getID() in blocked or edge.getID() in back:
+                            continue
+                        hit = self._walk(edge, forward, blocked)
+                        if hit is None or hit[0] in plan or any(hit[0] == f[0] for f in found):
+                            continue
+                        last = hit[1]
+                        other = self._reverse(last)
+                        toward, came = (other, last) if forward else (last, other)
+                        found.append((hit[0], {"ring": ring, "approach": None,
+                                               "from": came and came.getID(),
+                                               "toward": toward and toward.getID()}))
+            plan.update(found)
+            frontier = [(tls, {e for e in (info["from"], info["toward"]) if e})
+                        for tls, info in found]
+        return plan
 
-        scores: dict[str, dict[int, float]] = {}
-        ring1 = self.ring1 = {tls for tls, _ in wanted_ring1}
+    def target(self, tls: str, info: dict, size: int):
+        """(state, forced): the state to show, or (None, links forced red) when only the links
+        toward the parent can be forced because no approach comes from it."""
+        links = self.tls_links[tls]
+        green = info["approach"] if info["ring"] == 0 else {info["from"]}
+        if info["ring"] and info["from"] is None:
+            return None, {link for link, _in, out, _lane in links if out == info["toward"]}
+        state = ["r"] * size
+        for link, in_edge, _out, _lane in links:
+            if in_edge in green:
+                state[link] = "G"
+        return "".join(state), None
 
-        def add(tls, link, value):
-            if now < self.lockout.get(tls, 0.0):
-                return
-            if tls in ring1 or now >= self.cooldown.get(tls, 0.0):
-                scores.setdefault(tls, {})
-                scores[tls][link] = scores[tls].get(link, 0.0) + value
-
-        exits, feeders = set(), set()
-        for tls, amb_link in wanted_ring1:
-            add(tls, amb_link, AMBULANCE_LINK)
-            for _tls, link, in_lane, out_lane in self.tls_links[tls]:
-                in_edge, out_edge = in_lane.rsplit("_", 1)[0], out_lane.rsplit("_", 1)[0]
-                weight = halting(in_lane) + 1
-                if in_edge in corridor_set:
-                    add(tls, link, 2 * weight)          # drain the corridor
-                    if out_edge not in corridor_set:
-                        exits.add(out_edge)
-                elif out_edge in corridor_set:
-                    add(tls, link, -weight)             # do not feed the corridor
-                else:
-                    feeders.add(in_edge)                # cross street through the junction
-        # Outer rings: drain the exits further out and hold back the cross streets.
-        # Clear the blocker: a stalled ambulance stuck behind a car that turns off the route gets
-        # that car's signal too, and the road the car waits to enter is drained like a corridor exit.
-        blocker = self._blocker({tls for tls, *_ in upcoming}) if stalled else None
-        if blocker:
-            add(blocker[0], blocker[1], AMBULANCE_LINK)
-            exits.add(blocker[2])
-            if blocker[0] != (self.blocker or ("",))[0]:
-                self.events.append((now, blocker[0], "bubble", "blocker", 0.0))
-        self.blocker = blocker
-        used, seen_edges, factor = set(ring1) | ({blocker[0]} if blocker else set()), \
-            corridor_set | exits | feeders, 1.0
-        for _ring in range(self.depth + self.widen):
-            ring_tls, next_exits, next_feeders = set(), set(), set()
-            for edge in exits:
-                for tls, link, in_lane, out_lane in self.links_from.get(edge, []):
-                    if tls not in used:
-                        add(tls, link, factor * (halting(in_lane) + 1))
-                        ring_tls.add(tls)
-                        next_exits.add(out_lane.rsplit("_", 1)[0])
-            for edge in feeders:
-                for tls, link, in_lane, _out in self.links_into.get(edge, []):
-                    if tls not in used:
-                        add(tls, link, -factor * (halting(in_lane) + 1))
-                        ring_tls.add(tls)
-                        next_feeders.add(in_lane.rsplit("_", 1)[0])
-            used |= ring_tls
-            exits, feeders = next_exits - seen_edges, next_feeders - seen_edges
-            seen_edges |= exits | feeders
-            factor *= RING_DECAY
-        return scores
+    def escalate(self, now: float, stuck: bool, next_tls: str | None):
+        """Window/rings grow while stuck; back to the defaults once the signal is passed."""
+        if self.level and next_tls != self.stuck_tls:
+            self.level, self.stuck_tls = 0, None
+            self.events.append((now, "", "bubble", "escalate", 0))
+        if stuck and (self.level == 0 or now - self.level_since >= STALL_SECONDS):
+            self.level, self.stuck_tls, self.level_since = self.level + 1, next_tls, now
+            self.events.append((now, "", "bubble", "escalate", self.level))
+        return self.lookahead + 2 * self.level, self.depth + self.level
 
     # ---------- act ----------
-    def _release(self, tls: str, now: float, cooldown: bool = False, event: str = ""):
+    def _join(self, tls: str, ring: int, now: float):
+        program = traci.trafficlight.getProgram(tls)
+        logic = next(l for l in traci.trafficlight.getAllProgramLogics(tls) if l.programID == program)
+        self.active[tls] = {"program": program, "logic": logic, "since": now,
+                            "yellow_until": None, "mode": None}
+        self.touched.add(tls)
+        self.events.append((now, tls, "bubble", "join", ring))
+
+    def _drive(self, tls: str, state: str | None, forced: set | None, now: float):
+        """Show `state` (or the normal program with `forced` links red); greens that turn red
+        pass through YELLOW seconds of yellow."""
+        entry, mode = self.active[tls], (state, frozenset(forced or ()))
+        if entry["yellow_until"] is not None:
+            if now < entry["yellow_until"]:
+                return
+            entry["yellow_until"] = None
+        else:
+            current = traci.trafficlight.getRedYellowGreenState(tls)
+            if entry["mode"] == mode and (state is None or current == state):
+                return
+            want = state or "".join("r" if i in forced else c for i, c in enumerate(current))
+            yellow = yellow_state(current, want)
+            if yellow != current or state and "y" in current.lower():
+                traci.trafficlight.setRedYellowGreenState(tls, yellow)
+                entry["yellow_until"] = now + YELLOW
+                return
+        if state is not None:
+            traci.trafficlight.setRedYellowGreenState(tls, state)
+        else:  # normal program, with the links toward the parent red in every phase
+            logic = copy.deepcopy(entry["logic"])
+            logic.programID = entry["program"] + "_bubble"
+            for phase in logic.phases:
+                phase.state = "".join("r" if i in forced else c for i, c in enumerate(phase.state))
+            current = traci.trafficlight.getRedYellowGreenState(tls)
+            traci.trafficlight.setProgramLogic(tls, logic)
+            traci.trafficlight.setProgram(tls, logic.programID)
+            traci.trafficlight.setPhase(tls, recovery_phase([p.state for p in logic.phases], current, {}))
+        entry["mode"] = mode
+
+    def _leave(self, tls: str, now: float):
         entry = self.active.pop(tls)
+        phases = [p.state for p in entry["logic"].phases]
         current = traci.trafficlight.getRedYellowGreenState(tls)
-        waiting = {link: traci.lane.getLastStepHaltingNumber(in_lane)
-                   for _tls, link, in_lane, _out in self.tls_links[tls]}
-        phase = recovery_phase(entry["phases"], current, waiting)
-        yellow = yellow_state(current, entry["phases"][phase])
+        waiting = {link: traci.lane.getLastStepHaltingNumber(lane)
+                   for link, _in, _out, lane in self.tls_links[tls]}
+        phase = recovery_phase(phases, current, waiting)
+        yellow = yellow_state(current, phases[phase])
         if yellow != current or "y" in current.lower():
-            # Greens that the resumed phase cuts get a yellow first; step() hands the signal back.
+            # Greens that the resumed phase cuts get a yellow first; settle() hands the signal back.
             traci.trafficlight.setRedYellowGreenState(tls, yellow)
             self.releasing[tls] = (now + YELLOW, entry["program"], phase)
         else:
             traci.trafficlight.setProgram(tls, entry["program"])
             traci.trafficlight.setPhase(tls, phase)
         self.hold_seconds += now - entry["since"]
-        event = event or ("release_max" if cooldown else "release")
-        self.events.append((now, tls, "bubble", event, now - entry["since"]))
-        if cooldown:
-            self.cooldown[tls] = now + COOLDOWN
+        self.events.append((now, tls, "bubble", "leave", now - entry["since"]))
 
     def settle(self, now: float):
         """Hand released signals back to their program once their yellow is over.
@@ -263,60 +280,25 @@ class DynamicBubble:
                 traci.trafficlight.setPhase(tls, phase)
 
     def step(self, now: float):
-        stalled = self.stall.update(now)
-        if stalled:  # jam ahead: widen the bubble to drain the exits further out
-            if self.widen < MAX_WIDEN and now - self.widened_at >= STALL_SECONDS:
-                self.widen, self.widened_at = self.widen + 1, now
-                self.events.append((now, "", "bubble", "widen", self.depth + self.widen))
-        elif self.widen:
-            self.widen = 0  # moving again: extra rings are released below
-            self.events.append((now, "", "bubble", "shrink", self.depth))
-        scores = self._wanted(now, stalled)
-        for tls in self.releasing:
-            scores.pop(tls, None)
+        ahead = traci.vehicle.getNextTLS(self.amb)
+        stuck = self.stall.update(now) and bool(ahead) and ahead[0][3] in "Gg"
+        window, depth = self.escalate(now, stuck, ahead[0][0] if ahead else None)
+        plan = self.plan(list(traci.vehicle.getRoute(self.amb)),
+                         traci.vehicle.getRouteIndex(self.amb), window, depth)
         for tls in list(self.active):
-            if tls not in scores:
-                self._release(tls, now)
-            elif now - self.active[tls]["since"] >= MAX_PRESENCE:
-                self._release(tls, now, event="release_presence")
-                self.lockout[tls] = now + MAX_PRESENCE
-                scores.pop(tls)
-            elif tls not in self.ring1 and now - self.active[tls]["since"] >= MAX_HOLD:
-                self._release(tls, now, cooldown=True)
-                scores.pop(tls)
-        for tls, link_scores in scores.items():
-            entry = self.active.get(tls)
-            if entry is None:
-                program = traci.trafficlight.getProgram(tls)
-                logic = next(l for l in traci.trafficlight.getAllProgramLogics(tls)
-                             if l.programID == program)
-                target = best_phase([p.state for p in logic.phases], link_scores)
-                if target is None:
-                    continue
-                entry = self.active[tls] = {
-                    "program": program, "since": now, "yellow_until": None,
-                    "phases": [p.state for p in logic.phases], "target": target}
-                self.touched.add(tls)
-                self.events.append((now, tls, "bubble", "start", 0.0))
-            current = traci.trafficlight.getRedYellowGreenState(tls)
-            if entry["yellow_until"] is None:  # target is frozen while its yellow runs
-                entry["target"] = best_phase(entry["phases"], link_scores) or entry["target"]
-            if entry["yellow_until"] is not None:
-                if now < entry["yellow_until"]:
-                    continue
-                entry["yellow_until"] = None
-                traci.trafficlight.setRedYellowGreenState(tls, entry["target"])
-            elif current != entry["target"]:
-                yellow = yellow_state(current, entry["target"])
-                if yellow != current or "y" in current.lower():  # also let a running yellow finish
-                    traci.trafficlight.setRedYellowGreenState(tls, yellow)
-                    entry["yellow_until"] = now + YELLOW
-                else:
-                    traci.trafficlight.setRedYellowGreenState(tls, entry["target"])
+            if tls not in plan:
+                self._leave(tls, now)
+        for tls, info in plan.items():
+            if tls in self.releasing:
+                continue
+            if tls not in self.active:
+                self._join(tls, info["ring"], now)
+            state, forced = self.target(tls, info, len(traci.trafficlight.getRedYellowGreenState(tls)))
+            self._drive(tls, state, forced, now)
 
     def release_all(self, now: float):
         for tls in list(self.active):
-            self._release(tls, now)
+            self._leave(tls, now)
 
     def finish(self, now: float):
         self.release_all(now)

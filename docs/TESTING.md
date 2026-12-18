@@ -25,6 +25,10 @@ The paired-arm harness is in `review-2026-12-08/`. It runs the repo's own
    Export everything to CSV: `python3 review-2026-12-08/collect.py $S/out DEST [--edges]`.
 3. Summarise: `python3 review-2026-12-08/metrics.py $S/out/TAG` (needs scipy).
 
+Bubble unit tests (`tests/test_bubble.py`) build a tiny net with `netconvert` and cover window sliding, the street
+walk (unsignalised junctions, 1000 m guard), target states (route, ring, one-way fallback) and escalation 3/1 to 5/2
+to 7/3 and the reset. Smoke: a bubble and a regular run on `--map centar --vehicles 1500` (~10 s each).
+
 Checklist per batch:
 - [ ] same seeds in every arm
 - [ ] ambulance finished in every run (else count as did-not-finish)

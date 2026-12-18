@@ -41,4 +41,6 @@ Siren (bluelight: passes red, cars form a rescue lane) is the baseline in every 
 - **Second test** (live route replanning every 30 s): `regular_live`, `preempt_live` / `pNNN_live`, `bubble_live`, `bubble_rr`.
 - Dropped from the thesis: `stuck`, `*_plain`, `lNdM` sweep (kept in job.sh as legacy names). Old result folders named `bubble` are now `bubble_live`.
 - Open: bubble activation timing (only-when-needed vs all 3 at once vs time window); research on real systems and papers pending.
+- Bubble rewritten 2026-12-19 to the literal spec in [BUBBLE-SPEC.md](BUBBLE-SPEC.md) (old latch/queue/blocker rules
+  removed). All old `bubble*` / `lNdM` data is from the old rules: redo. `regular` / `pNNN` data stays valid.
 - Blocker for rush hour (2.2x): SUMO 1.28 segfaults with --car-rerouting in ~30% of runs.
