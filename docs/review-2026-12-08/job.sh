@@ -11,6 +11,7 @@ case $arm in
   preempt)      a="--preempt --controller fixed --sumo-route";;           # + green for the next signal at 120 m
   p[0-9][0-9][0-9]) a="--preempt --controller fixed --sumo-route --preempt-distance ${arm:1}";;  # at N m (sweep p050..p500)
   bubble)       a="--preempt --controller bubble --sumo-route";;          # + dynamic bubble (3 signals ahead, 1 neighbour ring)
+  legacy_bubble) a="--preempt --controller legacy --sumo-route";;      # prior-art route preemption (docs/LEGACY-BUBBLE-SPEC.md)
   # Second test: same three, ambulance replans its route live every 30 s.
   regular_live) a="--no-preempt";;
   preempt_live) a="--preempt --controller fixed";;

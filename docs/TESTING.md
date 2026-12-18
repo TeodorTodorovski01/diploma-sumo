@@ -38,3 +38,5 @@ Checklist per batch:
 
 Never run `training.py` without `--no-apply` during experiments: it rewrites
 `centar/search_defaults.json`.
+
+`tests/test_legacy_bubble.py`: ETA, trigger boundary (30 s minimum vs queue lead), queue on the ambulance approach only, two signals called at once, max presence then lockout, release through yellow (traci faked, tiny netconvert net).

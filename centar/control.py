@@ -19,6 +19,7 @@ from search_defaults import (
 )
 from scenario import AMBULANCE_SPEED_FACTOR  # 115% of the speed limit
 from smart_city import EdgeTrafficMetric, collect_smart_city_metrics
+from legacy_bubble import LegacyBubble
 from bubble import MAX_PRESENCE, YELLOW, DynamicBubble, Stall, predicted_seconds, yellow_state
 
 # ---------- settings you may want to change ----------
@@ -73,7 +74,7 @@ parser.add_argument(
     help="bluelight turns on SUMO's sublane model so other cars form a rescue lane",
 )
 parser.add_argument(
-    "--controller", choices=("fixed", "bubble"), default="fixed",
+    "--controller", choices=("fixed", "bubble", "legacy"), default="fixed",
     help="signal priority: fixed = green within 120 m of the next signal; bubble = "
          "proactively clear the next 3 route junctions and their neighbours",
 )
@@ -366,7 +367,11 @@ def run_once():
     optimal_estimated_seconds = None
     last_plan, tracking = -1e9, False
     arrived_at = None
-    bubble = DynamicBubble(net, AMB, options.bubble_lookahead, options.bubble_depth, SIGNAL_EVENTS) if PREEMPT and options.controller == "bubble" else None
+    bubble = None  # the bubble-style controllers share one interface
+    if PREEMPT and options.controller == "bubble":
+        bubble = DynamicBubble(net, AMB, options.bubble_lookahead, options.bubble_depth, SIGNAL_EVENTS)
+    elif PREEMPT and options.controller == "legacy":
+        bubble = LegacyBubble(net, AMB, events=SIGNAL_EVENTS)
     traversed_edges = []
     traffic_metrics: dict[str, EdgeTrafficMetric] = {}
     traffic_sample_count = 0

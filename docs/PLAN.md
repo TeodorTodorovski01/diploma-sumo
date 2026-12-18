@@ -38,6 +38,7 @@ Siren (bluelight: passes red, cars form a rescue lane) is the baseline in every 
   - `preempt` / `pNNN`: + fixed preemption of the next signal at N m; sweep p050 p100 p150 p200 p300 p500 for the best distance.
   - `bubble`: + dynamic bubble: next 3 signals on the route (signals only) + 1 ring of connected signals. Trigger unchanged
     (act when the queue ahead takes longer to clear than the ambulance needs to arrive, or within 120 m).
+- `legacy_bubble`: prior-art route preemption (`--controller legacy`, [LEGACY-BUBBLE-SPEC.md](LEGACY-BUBBLE-SPEC.md)): every route signal called by ETA vs queue clearance (min 30 s), no rings. The user's bubble is compared against it.
 - **Second test** (live route replanning every 30 s): `regular_live`, `preempt_live` / `pNNN_live`, `bubble_live`, `bubble_rr`.
 - Dropped from the thesis: `stuck`, `*_plain`, `lNdM` sweep (kept in job.sh as legacy names). Old result folders named `bubble` are now `bubble_live`.
 - Open: bubble activation timing (only-when-needed vs all 3 at once vs time window); research on real systems and papers pending.

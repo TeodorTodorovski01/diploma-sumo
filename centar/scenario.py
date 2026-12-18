@@ -379,9 +379,10 @@ def parse_args() -> argparse.Namespace:
         help="keep the ambulance's fastest route from departure; no live replanning",
     )
     parser.add_argument(
-        "--controller", choices=("fixed", "bubble"), default="fixed",
+        "--controller", choices=("fixed", "bubble", "legacy"), default="fixed",
         help="signal priority: fixed (green within 120 m) or bubble (clear the next "
-             "3 route junctions and their neighbours early); needs priority on",
+             "3 route junctions and their neighbours early) or legacy (research-based "
+             "route preemption); needs priority on",
     )
     parser.add_argument(
         "--random-ambulance", action="store_true",
