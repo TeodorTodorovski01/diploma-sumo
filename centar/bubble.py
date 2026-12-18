@@ -31,6 +31,8 @@ STALL_SECONDS = 10.0     # [s] window for the no-progress check
 STALL_METERS = 5.0       # [m] less than this driven in the window = stalled
 MAX_PRESENCE = 120.0     # [s] longest takeover of any signal, route signals too
 MAX_WIDEN = 2            # extra rings the bubble may add while the ambulance is stalled
+BLOCKER_QUEUE = 20       # cars followed ahead of a stalled ambulance to find the queue's front
+BLOCKER_GAP = 20.0       # [m] a larger gap ends the queue
 
 
 class Stall:
@@ -109,6 +111,7 @@ class DynamicBubble:
         self.lockout: dict[str, float] = {}  # tls -> until: after MAX_PRESENCE, route signals too
         self.stall = Stall(ambulance_id)
         self.widen, self.widened_at = 0, 0.0  # extra rings while stalled
+        self.blocker = None  # off-route signal the queue's front car waits at (while stalled)
         self.releasing: dict[str, tuple] = {}  # tls -> (until, program, phase): yellow before handing back
         self.ring1: set[str] = set()  # route signals wanted this step: no MAX_HOLD for them
         self.touched: set[str] = set()
@@ -133,7 +136,25 @@ class DynamicBubble:
                 signals_seen += 1
         return corridor, upcoming
 
-    def _wanted(self, now: float):
+    def _blocker(self, route_tls: set[str]):
+        """While the ambulance is stalled: if the front car of its queue waits at a signal that is
+        not on the ambulance's route (it turns elsewhere), return (tls, link, road it waits to enter)."""
+        head = self.amb
+        for _ in range(BLOCKER_QUEUE):
+            leader = traci.vehicle.getLeader(head, BLOCKER_GAP)
+            if not leader or not leader[0]:
+                break
+            head = leader[0]
+        if head == self.amb:
+            return None
+        ahead = traci.vehicle.getNextTLS(head)
+        if not ahead or ahead[0][0] in route_tls:
+            return None
+        tls, link = ahead[0][0], ahead[0][1]
+        out_edge = next((out.rsplit("_", 1)[0] for _t, i, _in, out in self.tls_links.get(tls, ()) if i == link), None)
+        return (tls, link, out_edge) if out_edge else None
+
+    def _wanted(self, now: float, stalled: bool = False):
         """Return {tls: link_scores} for the signals to take over this step."""
         corridor, upcoming = self._corridor()
         corridor_set = set(corridor)
@@ -180,7 +201,17 @@ class DynamicBubble:
                 else:
                     feeders.add(in_edge)                # cross street through the junction
         # Outer rings: drain the exits further out and hold back the cross streets.
-        used, seen_edges, factor = set(ring1), corridor_set | exits | feeders, 1.0
+        # Clear the blocker: a stalled ambulance stuck behind a car that turns off the route gets
+        # that car's signal too, and the road the car waits to enter is drained like a corridor exit.
+        blocker = self._blocker({tls for tls, *_ in upcoming}) if stalled else None
+        if blocker:
+            add(blocker[0], blocker[1], AMBULANCE_LINK)
+            exits.add(blocker[2])
+            if blocker[0] != (self.blocker or ("",))[0]:
+                self.events.append((now, blocker[0], "bubble", "blocker", 0.0))
+        self.blocker = blocker
+        used, seen_edges, factor = set(ring1) | ({blocker[0]} if blocker else set()), \
+            corridor_set | exits | feeders, 1.0
         for _ring in range(self.depth + self.widen):
             ring_tls, next_exits, next_feeders = set(), set(), set()
             for edge in exits:
@@ -232,14 +263,15 @@ class DynamicBubble:
                 traci.trafficlight.setPhase(tls, phase)
 
     def step(self, now: float):
-        if self.stall.update(now):  # jam ahead: widen the bubble to drain the exits further out
+        stalled = self.stall.update(now)
+        if stalled:  # jam ahead: widen the bubble to drain the exits further out
             if self.widen < MAX_WIDEN and now - self.widened_at >= STALL_SECONDS:
                 self.widen, self.widened_at = self.widen + 1, now
                 self.events.append((now, "", "bubble", "widen", self.depth + self.widen))
         elif self.widen:
             self.widen = 0  # moving again: extra rings are released below
             self.events.append((now, "", "bubble", "shrink", self.depth))
-        scores = self._wanted(now)
+        scores = self._wanted(now, stalled)
         for tls in self.releasing:
             scores.pop(tls, None)
         for tls in list(self.active):

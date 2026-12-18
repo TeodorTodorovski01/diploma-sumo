@@ -57,5 +57,40 @@ class DynamicBubbleTest(unittest.TestCase):
         # Only yellow phases to choose from: fall back to the closest phase.
         self.assertEqual(recovery_phase(["yyrr", "rryy"], "rryy", {0: 3}), 1)
 
+
+class FakeNet:
+    def getTrafficLights(self):
+        return []
+
+    def getEdges(self):
+        return []
+
+
+class BlockerTest(unittest.TestCase):
+    """Clear-the-blocker rule: the front car of a stalled ambulance's queue waits at an off-route signal."""
+
+    def setUp(self):
+        self.b = bubble.DynamicBubble(FakeNet(), "amb0")
+        self.b.tls_links = {"T": [("T", 2, "side_0", "x_0"), ("T", 3, "in_0", "out_0")]}
+        self.leaders = {"amb0": ("c1", 2.5), "c1": ("c2", 2.5), "c2": None}
+        self.next = {"c2": [("T", 3, 7.0, "G")]}
+        v = bubble.traci.vehicle
+        self.saved = (v.getLeader, v.getNextTLS)
+        v.getLeader = lambda vid, dist: self.leaders.get(vid)
+        v.getNextTLS = lambda vid: self.next.get(vid, [])
+
+    def tearDown(self):
+        bubble.traci.vehicle.getLeader, bubble.traci.vehicle.getNextTLS = self.saved
+
+    def test_front_car_at_off_route_signal(self):
+        self.assertEqual(self.b._blocker({"R1", "R2"}), ("T", 3, "out"))
+
+    def test_front_car_at_route_signal_is_normal_bubble_work(self):
+        self.assertIsNone(self.b._blocker({"T"}))
+
+    def test_no_queue(self):
+        self.leaders["amb0"] = None
+        self.assertIsNone(self.b._blocker({"R1"}))
+
 if __name__ == "__main__":
     unittest.main()
