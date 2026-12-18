@@ -185,7 +185,7 @@ class DynamicBubble:
                         last = hit[1]
                         other = self._reverse(last)
                         toward, came = (other, last) if forward else (last, other)
-                        found.append((hit[0], {"ring": ring, "approach": None,
+                        found.append((hit[0], {"ring": ring, "approach": None, "parent": tls,
                                                "from": came and came.getID(),
                                                "toward": toward and toward.getID()}))
             plan.update(found)
