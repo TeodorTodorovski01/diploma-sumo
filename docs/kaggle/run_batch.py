@@ -36,6 +36,8 @@ sh(f"git clone -q {REPO_URL} {REPO} && cd {REPO} && git checkout -q {COMMIT}")
 sh(f"cd {REPO} && pip install -q virtualenv && python -m virtualenv -q venv && (venv/bin/pip install -q -r requirements-lock.txt || venv/bin/pip install -q "
    f"eclipse-sumo==1.28.0 sumolib==1.28.0 traci==1.28.0 sumo-data==1.28.0 matplotlib networkx)")
 sh(f"{REPO}/venv/bin/python -c 'import sumolib, traci, matplotlib, networkx; print(\"imports ok\")'")
+# newskopje.net.xml is git-ignored: build it (8 s); the body md5 must match the local build
+sh(f"cd {REPO} && newskopje/build.sh && sed '1,/-->/d' newskopje/newskopje.net.xml | md5sum")
 sh(f"mkdir -p {S}/{TAG} && echo '{EXTRA}' > {S}/{TAG}/extra_args && nproc && free -g")
 
 

@@ -2,7 +2,7 @@
 # Cut newskopje along the municipal border(s): Centar (OSM boundary buffered ~150 m).
 set -e
 cd "$(dirname "$0")"
-V=/home/ttodorovski/diploma-sumo/venv/bin
+V=${V:-$(cd .. && pwd)/venv}/bin
 POLY=$($V/python -I - <<'PY'
 import json
 from shapely.geometry import shape

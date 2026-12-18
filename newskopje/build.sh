@@ -2,7 +2,7 @@
 # Build newskopje.net.xml from map.osm (run ./fetch.sh first to refresh map.osm).
 set -e
 cd "$(dirname "$0")"
-V=/home/ttodorovski/diploma-sumo/venv
+V=${V:-$(cd .. && pwd)/venv}
 TYP=$(ls $V/lib/python*/site-packages/sumo_data/data/typemap/osmNetconvert.typ.xml | head -1)
 $V/bin/netconvert --osm-files map.osm -o newskopje.net.xml \
   --type-files "$TYP",types.typ.xml \
