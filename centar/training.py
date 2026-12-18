@@ -22,7 +22,7 @@ from search_defaults import (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCENARIO_SCRIPT = Path(__file__).with_name("scenario.py")
-TRAINING_MAP = "skopjelite"
+TRAINING_MAP = "newskopje"
 # Search range for each tuned setting (training never leaves these bounds).
 PARAMETER_BOUNDS = {
     "replan_interval": (5.0, 60.0),
@@ -34,7 +34,7 @@ PARAMETER_BOUNDS = {
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Tune ambulance search settings on Skopje Lite using "
+            "Tune ambulance search settings on newskopje using "
             "simulation trip time as the objective."
         )
     )

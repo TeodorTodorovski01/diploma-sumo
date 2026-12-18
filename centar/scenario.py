@@ -1,8 +1,8 @@
 """Generate and run a configurable SUMO traffic scenario.
 
 Example:
-    python scenario.py --map skopje --vehicles 1200 --accident-probability 20 --gui
-    python scenario.py --map skopjelite --demand census --start-hour 8 --gui
+    python scenario.py --map newcentar --vehicles 1200 --accident-probability 20 --gui
+    python scenario.py --map newcentar --demand census --start-hour 8 --gui
 """
 
 import argparse
@@ -13,7 +13,6 @@ import random
 import shutil
 import subprocess
 import sys
-import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -24,18 +23,16 @@ from search_defaults import (
 BASE_DIR = Path(__file__).resolve().parent
 # Maps you can pass to --map: folder, SUMO network file, SUMO config file.
 # To add a map, put its files in a folder and add one line here.
+# Old maps (skopje, skopjelite, centar, centar_karposh) are in forbidden/: broken signals.
 MAPS = {
-    "centar": (BASE_DIR, "net.net.xml", "run.sumocfg"),
-    "skopje": (BASE_DIR.parent / "skopje", "net.net.xml.gz", "skopje.sumocfg"),
-    "skopjelite": (BASE_DIR.parent / "skopje", "skopjelite.net.xml", "skopjelite.sumocfg"),
     "newskopje": (BASE_DIR.parent / "newskopje", "newskopje.net.xml", "newskopje.sumocfg"),
-    "centar_karposh": (BASE_DIR.parent / "centar_karposh", "net.net.xml", "run.sumocfg"),
+    "newcentar": (BASE_DIR.parent / "newcentar", "net.net.xml", "run.sumocfg"),
+    "newcentar_karposh": (BASE_DIR.parent / "newcentar_karposh", "net.net.xml", "run.sumocfg"),
 }
 # Maps cut from a bigger one: census demand is made on the big map and cut to them.
-CUT_FROM = {"centar_karposh": "skopjelite"}
-# Only this map uses its fixed ambulance trip (centar/amb.rou.xml); the others
-# get a generated route that the --ambulance-* options control.
-PRECONFIGURED_AMBULANCE_MAP = "centar"
+CUT_FROM = {"newcentar": "newskopje", "newcentar_karposh": "newskopje"}
+# No map has a fixed ambulance trip any more: all get a generated route.
+PRECONFIGURED_AMBULANCE_MAP = None
 # Ambulance top speed = 115% of each street's speed limit (speedDev 0 keeps it exact).
 # centar/amb.rou.xml has the same values written by hand.
 AMBULANCE_SPEED_FACTOR = 1.15
@@ -307,8 +304,8 @@ def parse_args() -> argparse.Namespace:
         description="Generate passenger traffic and run a configurable SUMO scenario."
     )
     parser.add_argument(
-        "--map", choices=tuple(MAPS), default="centar",
-        help="road network to simulate (default: centar)",
+        "--map", choices=tuple(MAPS), default="newcentar",
+        help="road network to simulate (default: newcentar)",
     )
     parser.add_argument("--vehicles", type=int,
                         help="number of passenger vehicles to generate (default: 1200 with "
@@ -440,11 +437,6 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--output-dir", default="scenario-output",
                         help="directory for generated scenario files")
-    parser.add_argument(
-        "--compare-time",
-        action="store_true",
-        help="run the same headless scenario on Skopje and Skopje Lite and compare total wall time",
-    )
     parser.add_argument("--gui", action="store_true",
                         help="show the simulation in SUMO-GUI")
     signal_group = parser.add_mutually_exclusive_group()
@@ -496,10 +488,6 @@ def parse_args() -> argparse.Namespace:
         )
     if not 0 <= options.accident_probability <= 100:
         parser.error("--accident-probability must be between 0 and 100")
-    if options.compare_time and options.map == PRECONFIGURED_AMBULANCE_MAP:
-        parser.error("--compare-time requires --map skopje or --map skopjelite")
-    if options.compare_time and options.gui:
-        parser.error("--compare-time runs headless for a meaningful timing comparison")
     return options
 
 
@@ -515,84 +503,8 @@ def read_trip_time(tripinfo_file: Path) -> float | None:
     return None
 
 
-def run_map_time_comparison(options: argparse.Namespace) -> None:
-    map_dir = MAPS["skopje"][0]
-    comparison_dir = Path(options.output_dir)
-    if not comparison_dir.is_absolute():
-        comparison_dir = map_dir / comparison_dir
-    comparison_dir.mkdir(parents=True, exist_ok=True)
-
-    original_args = sys.argv[1:]
-    child_args = []
-    index = 0
-    while index < len(original_args):
-        argument = original_args[index]
-        if argument in ("--map", "--output-dir"):
-            index += 2
-            continue
-        if argument.startswith("--map=") or argument.startswith("--output-dir="):
-            index += 1
-            continue
-        if argument == "--compare-time":
-            index += 1
-            continue
-        child_args.append(argument)
-        index += 1
-
-    elapsed_by_map = {}
-    for map_name in ("skopje", "skopjelite"):
-        print(f"\nRunning the same scenario on {map_name}...")
-        run_started = time.perf_counter()
-        subprocess.run(
-            [
-                sys.executable,
-                str(Path(__file__).resolve()),
-                *child_args,
-                "--map",
-                map_name,
-                "--output-dir",
-                str(comparison_dir / map_name),
-            ],
-            check=True,
-        )
-        elapsed_by_map[map_name] = time.perf_counter() - run_started
-
-    max_trip_time = options.duration - options.ambulance_depart
-    ambulance_trip_times = {}
-    for map_name in ("skopje", "skopjelite"):
-        trip_time = read_trip_time(comparison_dir / map_name / "tripinfo.xml")
-        ambulance_trip_times[map_name] = (
-            f"Not completed ({max_trip_time:g} s limit)" if trip_time is None
-            else f"{trip_time:.1f} s"
-        )
-
-    from route_pdf import write_runtime_comparison_pdf
-
-    report_path = write_runtime_comparison_pdf(
-        comparison_dir / "runtime-comparison.pdf",
-        elapsed_by_map,
-        ambulance_trip_times,
-        {
-            "Passenger vehicles": str(options.vehicles or "from statistics"),
-            "Demand model": options.demand,
-            "Simulation duration": f"{options.duration:g} s",
-            "Seed": str(options.seed),
-        },
-    )
-    saved_seconds = elapsed_by_map["skopje"] - elapsed_by_map["skopjelite"]
-    saved_percent = saved_seconds / elapsed_by_map["skopje"] * 100
-    print(f"\nSkopje wall time: {elapsed_by_map['skopje']:.2f} s")
-    print(f"Skopje Lite wall time: {elapsed_by_map['skopjelite']:.2f} s")
-    print(f"Time saved: {saved_seconds:.2f} s ({saved_percent:.1f}%)")
-    print(f"Comparison PDF: {report_path.resolve()}")
-
-
 def main() -> None:
     options = parse_args()
-    if options.compare_time:
-        run_map_time_comparison(options)
-        return
-
     map_dir, network_name, config_name = MAPS[options.map]
     own_ambulance_route = (
         options.map != PRECONFIGURED_AMBULANCE_MAP or options.random_ambulance)
