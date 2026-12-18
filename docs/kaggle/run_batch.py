@@ -32,7 +32,8 @@ started = time.time()
 sh(f"git clone -q {REPO_URL} {REPO} && cd {REPO} && git checkout -q {COMMIT}")
 # Own venv: Kaggle's preinstalled packages must not change the pinned versions.
 # The lock comes from a newer Python; if it does not install here, pin only what decides the results.
-sh(f"cd {REPO} && python -m venv venv && (venv/bin/pip install -q -r requirements-lock.txt || venv/bin/pip install -q "
+# Kaggle's Python has no ensurepip, so `python -m venv` fails; virtualenv brings its own pip.
+sh(f"cd {REPO} && pip install -q virtualenv && python -m virtualenv -q venv && (venv/bin/pip install -q -r requirements-lock.txt || venv/bin/pip install -q "
    f"eclipse-sumo==1.28.0 sumolib==1.28.0 traci==1.28.0 sumo-data==1.28.0 matplotlib networkx)")
 sh(f"{REPO}/venv/bin/python -c 'import sumolib, traci, matplotlib, networkx; print(\"imports ok\")'")
 sh(f"mkdir -p {S}/{TAG} && echo '{EXTRA}' > {S}/{TAG}/extra_args && nproc && free -g")
