@@ -1,11 +1,11 @@
 #!/bin/bash
 # push.sh TAG SCALE "SEEDS" [PAR]: run those seeds of a peak batch on Kaggle (all arms).
-# Needs ~/.kaggle/kaggle.json (Kaggle > Settings > API > Create New Token) and the current commit on GitHub.
+# Needs a Kaggle API token in ~/.kaggle/access_token (Kaggle > Settings > API) and the current commit on GitHub.
 # Status: kaggle kernels status USER/diploma-sumo-TAG    Results: docs/kaggle/fetch.sh TAG
 set -e
 tag=$1 scale=$2 seeds=$3 par=${4:-4}
 [ -n "$seeds" ] || { echo "usage: push.sh TAG SCALE \"SEEDS\" [PAR]"; exit 2; }
-user=${KAGGLE_USERNAME:-$(python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.kaggle/kaggle.json')))['username'])")}
+user=${KAGGLE_USERNAME:-$(kaggle config view | awk '/username/{print $3}')}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 commit=$(git -C "$repo" rev-parse HEAD)
 git -C "$repo" branch -r --contains "$commit" | grep -q . || { echo "commit $commit is not on GitHub: push first"; exit 1; }

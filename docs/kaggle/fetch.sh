@@ -1,7 +1,7 @@
 #!/bin/bash
 # fetch.sh TAG: download a finished Kaggle run and unpack it next to the local runs (never overwrites done runs).
 set -e
-tag=$1; user=${KAGGLE_USERNAME:-$(python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.kaggle/kaggle.json')))['username'])")}
+tag=$1; user=${KAGGLE_USERNAME:-$(kaggle config view | awk '/username/{print $3}')}
 d=~/diploma-sumo-runs/kaggle_$tag; mkdir -p "$d"
 kaggle kernels status "$user/diploma-sumo-${tag//./-}"
 kaggle kernels output "$user/diploma-sumo-${tag//./-}" -p "$d"
