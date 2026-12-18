@@ -1,0 +1,7 @@
+<edges>
+    <!-- one-way 3-lane road west->east, one-way 2-lane road south->north, 50 km/h -->
+    <edge id="W2C" from="W" to="C" numLanes="3" speed="13.89"/>
+    <edge id="C2E" from="C" to="E" numLanes="3" speed="13.89"/>
+    <edge id="S2C" from="S" to="C" numLanes="2" speed="13.89"/>
+    <edge id="C2N" from="C" to="N" numLanes="2" speed="13.89"/>
+</edges>

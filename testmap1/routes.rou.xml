@@ -1,0 +1,17 @@
+<routes>
+    <!-- Standing cars may slide sideways (SUMO default 0 = a stopped queue is frozen). -->
+    <vType id="car" lcMaxSpeedLatStanding="1.0"/>
+    <vType id="amb" vClass="emergency" guiShape="emergency" speedFactor="1.15" speedDev="0" color="1,0,0">
+        <param key="has.bluelight.device" value="true"/>
+        <!-- every car in range reacts (SUMO defaults 0.577 near / 0.189 far) -->
+        <param key="device.bluelight.reaction-prob-near" value="1"/>
+        <param key="device.bluelight.reaction-prob-far" value="1"/>
+    </vType>
+    <route id="we" edges="W2C C2E"/>
+    <route id="sn" edges="S2C C2N"/>
+    <!-- Inflow above what half a signal cycle can serve, so both approaches jam. -->
+    <flow id="we" type="car" route="we" begin="0" end="600" vehsPerHour="3600" departLane="random" departSpeed="max"/>
+    <flow id="sn" type="car" route="sn" begin="0" end="600" vehsPerHour="2400" departLane="random" departSpeed="max"/>
+    <vehicle id="amb_we" type="amb" route="we" depart="180" departLane="1"/>
+    <vehicle id="amb_sn" type="amb" route="sn" depart="300" departLane="0"/>
+</routes>

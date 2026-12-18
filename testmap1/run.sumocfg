@@ -1,0 +1,16 @@
+<configuration>
+    <input>
+        <net-file value="net.net.xml"/>
+        <route-files value="routes.rou.xml"/>
+    </input>
+    <time><begin value="0"/><end value="900"/></time>
+    <processing>
+        <lateral-resolution value="0.8"/>
+        <collision.action value="warn"/>
+    </processing>
+    <bluelight_device>
+        <device.bluelight.reactiondist value="150"/>
+        <device.bluelight.mingapfactor value="0.5"/>
+    </bluelight_device>
+    <report><no-step-log value="true"/></report>
+</configuration>
