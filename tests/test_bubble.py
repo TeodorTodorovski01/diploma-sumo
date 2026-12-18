@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "centar"))
-from bubble import best_phase, predicted_seconds, queue_seconds, yellow_state  # noqa: E402
+import bubble  # noqa: E402
+from bubble import Stall, best_phase, predicted_seconds, queue_seconds, yellow_state  # noqa: E402
 
 
 class DynamicBubbleTest(unittest.TestCase):
@@ -27,6 +28,24 @@ class DynamicBubbleTest(unittest.TestCase):
                                20.0 + 27.0)
         self.assertGreater(predicted_seconds(20.0, 40, lookahead=1),
                            predicted_seconds(20.0, 40, lookahead=3))
+
+
+    def test_stall_needs_a_full_window_without_progress(self):
+        odometer = {"v": 0.0}
+        real = bubble.traci.vehicle.getDistance
+        bubble.traci.vehicle.getDistance = lambda _id: odometer["v"]
+        try:
+            stall = Stall("amb0")
+            self.assertFalse(stall.update(0))           # window not full yet
+            self.assertFalse(stall.update(5))
+            self.assertTrue(stall.update(10))           # 0 m in 10 s
+            odometer["v"] = 20.0
+            self.assertFalse(stall.update(11))          # moved again
+            for t in range(12, 21):
+                self.assertFalse(stall.update(t))
+            self.assertTrue(stall.update(21))           # 0 m since t=11
+        finally:
+            bubble.traci.vehicle.getDistance = real
 
 
 if __name__ == "__main__":

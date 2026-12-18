@@ -68,3 +68,13 @@ Related academic finding: a Hasselt University microsimulation found long-range 
 - Report cost to other traffic, not only ambulance time. Literature shows about 1.6-2.4% added travel time on a corridor, and worse in peak hours. Measure side-street delay and recovery time after the ambulance passes, since no quantified recovery data exists. That is a gap your work can fill.
 - Report crash or conflict proxies (red-light runs, hard braking) if SUMO output allows. Real evidence is 71% (small sample) and the vendor 49% to 24% red-running figure.
 - Cite the thesis claims about real systems carefully: most figures here are from search summaries. Verify the key ones against the primary reports (FHWA-RD-99-070, ITS KRS entries, US 6,243,026) before citing.
+
+## 7. How real systems stop an endless hold (searched 2026-12-18)
+- No standard 30 s / 60 s cap. Holds end on events, with a long safety timer behind them.
+- GPS preemption patents (US 6,243,026, US 5,986,575): call dropped when no position update for ~10 s
+  ("lost signal"), and an intersection timer drops the call when the vehicle shows no motion for a set
+  period; in-vehicle backup timer example 2 min. "Hold for next vehicle" 10 s.
+- Other vendor patent (US 7,327,280): "max-latency" ~6 s between messages before a vehicle counts as inactive.
+- Controllers: a "Max Presence" preempt timer drops a call that stays on too long (UNR thesis, core.ac.uk
+  519739199; value not found) [UNVERIFIED value]. FHWA: preemption can extend green "up to a preemptive maximum".
+- Exit: TRB 2007 (doi 10.3141/2035-18) - longer exit transitions work better at high volume.

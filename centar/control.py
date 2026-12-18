@@ -19,7 +19,7 @@ from search_defaults import (
 )
 from scenario import AMBULANCE_SPEED_FACTOR  # 115% of the speed limit
 from smart_city import EdgeTrafficMetric, collect_smart_city_metrics
-from bubble import YELLOW, DynamicBubble, predicted_seconds, yellow_state
+from bubble import MAX_PRESENCE, YELLOW, DynamicBubble, Stall, predicted_seconds, yellow_state
 
 # ---------- settings you may want to change ----------
 AMB = "amb0"                      # vehicle ID of the ambulance in the route files
@@ -295,6 +295,8 @@ def green_phase(tls, link):
 
 
 PREEMPT_PENDING: dict[str, tuple] = {}  # tls -> (until, program, phase): yellow before the green
+PREEMPT_SINCE: dict[str, float] = {}    # tls -> first request on this approach (max presence)
+PREEMPT_STALL = Stall(AMB)
 
 
 def settle_preempt(t):
@@ -308,9 +310,18 @@ def settle_preempt(t):
 
 
 def preempt(t):
-    """When the ambulance is close to a signal, request a short green phase."""
-    for tls, link, dist, state in traci.vehicle.getNextTLS(AMB):
+    """When the ambulance is close to a signal, request a short green phase.
+    Like real systems, no request while the ambulance makes no progress (jam ahead) and
+    none past MAX_PRESENCE on one approach; the 5 s green then runs out into the program."""
+    upcoming = traci.vehicle.getNextTLS(AMB)
+    for tls in set(PREEMPT_SINCE) - {item[0] for item in upcoming}:
+        del PREEMPT_SINCE[tls]  # passed: a later approach starts a new count
+    if PREEMPT_STALL.update(t):
+        return
+    for tls, link, dist, state in upcoming:
         if dist > PREEMPT_DISTANCE or tls in PREEMPT_PENDING:
+            continue
+        if t - PREEMPT_SINCE.setdefault(tls, t) >= MAX_PRESENCE:
             continue
         if state in "Gg":
             if traci.trafficlight.getNextSwitch(tls) - t < PREEMPT_GREEN_SECONDS:

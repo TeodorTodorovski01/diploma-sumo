@@ -7,6 +7,9 @@ signal shows the program phase that best moves cars off the corridor and holds b
 cars entering it; the ambulance's own link always wins. A signal is activated when
 the queue ahead would take longer to clear than the ambulance needs to get there. Route signals
 hold until the ambulance has passed; outer rings give up after MAX_HOLD.
+When the ambulance stops making progress (jam ahead), the bubble widens by one ring every
+STALL_SECONDS (up to MAX_WIDEN) to drain the exits further out, and shrinks back once it moves.
+No signal is held longer than MAX_PRESENCE (a real controller's "max presence" safety timer).
 """
 
 import traci
@@ -22,6 +25,26 @@ YELLOW = 3.0             # [s] yellow before every switch
 MAX_HOLD = 60.0          # [s] longest takeover of an outer-ring signal (route signals: until the ambulance passes)
 COOLDOWN = 20.0          # [s] normal operation forced after MAX_HOLD
 AMBULANCE_LINK = 1000.0  # score of the ambulance's own link
+# Real systems drop the call when the vehicle shows no motion for ~10 s (GPS preemption
+# patents) and have a "max presence" safety timer; see docs/research/real-world.md, section 7.
+STALL_SECONDS = 10.0     # [s] window for the no-progress check
+STALL_METERS = 5.0       # [m] less than this driven in the window = stalled
+MAX_PRESENCE = 120.0     # [s] longest takeover of any signal, route signals too
+MAX_WIDEN = 2            # extra rings the bubble may add while the ambulance is stalled
+
+
+class Stall:
+    """True while the ambulance drove less than STALL_METERS in the last STALL_SECONDS."""
+
+    def __init__(self, ambulance_id: str):
+        self.amb, self.samples = ambulance_id, []  # [(time, odometer)]
+
+    def update(self, now: float) -> bool:
+        self.samples.append((now, traci.vehicle.getDistance(self.amb)))
+        while len(self.samples) > 1 and self.samples[1][0] <= now - STALL_SECONDS:
+            self.samples.pop(0)
+        start, odo = self.samples[0]
+        return now - start >= STALL_SECONDS and self.samples[-1][1] - odo < STALL_METERS
 
 
 def yellow_state(current: str, target: str) -> str:
@@ -69,6 +92,9 @@ class DynamicBubble:
                 self.tls_links.setdefault(tls.getID(), []).append(item)
         self.active: dict[str, dict] = {}   # tls -> {program, since, yellow_until, target}
         self.cooldown: dict[str, float] = {}
+        self.lockout: dict[str, float] = {}  # tls -> until: after MAX_PRESENCE, route signals too
+        self.stall = Stall(ambulance_id)
+        self.widen, self.widened_at = 0, 0.0  # extra rings while stalled
         self.releasing: dict[str, tuple] = {}  # tls -> (until, program, phase): yellow before handing back
         self.ring1: set[str] = set()  # route signals wanted this step: no MAX_HOLD for them
         self.touched: set[str] = set()
@@ -115,6 +141,8 @@ class DynamicBubble:
         ring1 = self.ring1 = {tls for tls, _ in wanted_ring1}
 
         def add(tls, link, value):
+            if now < self.lockout.get(tls, 0.0):
+                return
             if tls in ring1 or now >= self.cooldown.get(tls, 0.0):
                 scores.setdefault(tls, {})
                 scores[tls][link] = scores[tls].get(link, 0.0) + value
@@ -135,7 +163,7 @@ class DynamicBubble:
                     feeders.add(in_edge)                # cross street through the junction
         # Outer rings: drain the exits further out and hold back the cross streets.
         used, seen_edges, factor = set(ring1), corridor_set | exits | feeders, 1.0
-        for _ring in range(self.depth):
+        for _ring in range(self.depth + self.widen):
             ring_tls, next_exits, next_feeders = set(), set(), set()
             for edge in exits:
                 for tls, link, in_lane, out_lane in self.links_from.get(edge, []):
@@ -156,7 +184,7 @@ class DynamicBubble:
         return scores
 
     # ---------- act ----------
-    def _release(self, tls: str, now: float, cooldown: bool = False):
+    def _release(self, tls: str, now: float, cooldown: bool = False, event: str = ""):
         entry = self.active.pop(tls)
         current = traci.trafficlight.getRedYellowGreenState(tls)
         # Resume at the program phase closest to what is showing, so nothing jumps to green.
@@ -171,7 +199,8 @@ class DynamicBubble:
             traci.trafficlight.setProgram(tls, entry["program"])
             traci.trafficlight.setPhase(tls, phase)
         self.hold_seconds += now - entry["since"]
-        self.events.append((now, tls, "bubble", "release_max" if cooldown else "release", now - entry["since"]))
+        event = event or ("release_max" if cooldown else "release")
+        self.events.append((now, tls, "bubble", event, now - entry["since"]))
         if cooldown:
             self.cooldown[tls] = now + COOLDOWN
 
@@ -185,12 +214,23 @@ class DynamicBubble:
                 traci.trafficlight.setPhase(tls, phase)
 
     def step(self, now: float):
+        if self.stall.update(now):  # jam ahead: widen the bubble to drain the exits further out
+            if self.widen < MAX_WIDEN and now - self.widened_at >= STALL_SECONDS:
+                self.widen, self.widened_at = self.widen + 1, now
+                self.events.append((now, "", "bubble", "widen", self.depth + self.widen))
+        elif self.widen:
+            self.widen = 0  # moving again: extra rings are released below
+            self.events.append((now, "", "bubble", "shrink", self.depth))
         scores = self._wanted(now)
         for tls in self.releasing:
             scores.pop(tls, None)
         for tls in list(self.active):
             if tls not in scores:
                 self._release(tls, now)
+            elif now - self.active[tls]["since"] >= MAX_PRESENCE:
+                self._release(tls, now, event="release_presence")
+                self.lockout[tls] = now + MAX_PRESENCE
+                scores.pop(tls)
             elif tls not in self.ring1 and now - self.active[tls]["since"] >= MAX_HOLD:
                 self._release(tls, now, cooldown=True)
                 scores.pop(tls)
