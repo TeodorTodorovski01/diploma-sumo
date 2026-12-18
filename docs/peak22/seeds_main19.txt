@@ -1,0 +1,3 @@
+# main19 seed sets (rule: ambulance route has >=5 signals, counted before simulating; route seed = run seed + 2)
+A_main_all_arms: 1 2 3 4 5 6 7 8 10 11 12 13 14 15 16 17 19 23 25 26
+B_fresh_regular_p100_bubble: 30 31 33 34 35 36 38 40 41 43 44 46 48 49 51 52 53 54 55 58
