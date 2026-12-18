@@ -80,3 +80,18 @@ in the `--car-rerouting` branch. `centar/scenario.py`: same option, forwarded to
 No symbolized backtrace (no debug build); `adaptation-steps/interval` and teleport options not tried
 (astar already worked); synchronize not run through TraCI; 1.29 venv (`venv129`, also needs
 `pip install traci sumolib geopandas pyproj shapely pandas scipy`) kept but not used for the fix.
+
+## 2026-12-18: the trigger is the bluelight reaction distance
+peak19 (1.9x, astar, reactiondist 150): 6 of 15 runs crashed (SIGSEGV/SIGBUS inside sumo, same stack frames
+#3-#9 every time), mostly preempt arms. Deterministic: p100 s2 crashed at t=1900 again.
+Re-runs of 3 crash cases (crashtest.sh, SUMO_OVERRIDE hook in control.py):
+
+| case | as is | --collision.action teleport | --device.bluelight.reactiondist 25 |
+|---|---|---|---|
+| p100 s2 | crash t=1900 | crash t=1900 | ok, ambulance 1184 s |
+| p300 s2 | - | crash t=1929 | ok, 1586 s |
+| p200 s1 | - | crash t=1389 | ok, 1346 s |
+
+Likely cause: the bluelight device swaps vehicle types of every car within reactiondist; at 150 m that is many
+more swaps while rerouting reads the types. Fix: reactiondist 25 (SUMO default, realistic, real-world.md s.8).
+peak19 and the first live19 Kaggle jobs (150 m) are abandoned; reruns: main19 (PC), live19 (Kaggle).

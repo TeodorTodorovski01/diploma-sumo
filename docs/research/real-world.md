@@ -78,3 +78,10 @@ Related academic finding: a Hasselt University microsimulation found long-range 
 - Controllers: a "Max Presence" preempt timer drops a call that stays on too long (UNR thesis, core.ac.uk
   519739199; value not found) [UNVERIFIED value]. FHWA: preemption can extend green "up to a preemptive maximum".
 - Exit: TRB 2007 (doi 10.3141/2035-18) - longer exit transitions work better at high volume.
+
+## 8. How far drivers hear a siren (searched 2026-12-18)
+- In-car audibility: road noise at 60 km/h masks a siren until ~100 m; with AC and radio on low ~30 m
+  (Canberra Times summary of an unnamed Australian study) [secondary, UNVERIFIED primary].
+- Drivers with windows closed located the siren correctly only 26% of the time (US DOT 1977, via JEMS) [secondary].
+- A siren must be ~10 dB above cabin noise to be noticed (Fire Engineering) [secondary].
+- Used: SUMO default `--device.bluelight.reactiondist 25` (was 150, see crash-investigation.md).

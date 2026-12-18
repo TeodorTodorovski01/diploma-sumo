@@ -145,9 +145,10 @@ if DATA_DIR:
         args += ["--additional-files", edgedata]
 if options.ambulance_model == "bluelight":
     args += ["--lateral-resolution", "0.8",  # rescue lane needs the sublane model
-             # React from 150 m (SUMO default 25 m), so a queue at a red moves aside early,
-             # and squeeze to half the usual gap to free room.
-             "--device.bluelight.reactiondist", "150",
+             # React from SUMO's default 25 m: in-car siren audibility is ~30 m with AC/radio on
+             # (docs/research/real-world.md s.8). 150 m made SUMO 1.28 crash in ~40% of runs
+             # (docs/research/crash-investigation.md). Squeeze to half the usual gap to free room.
+             "--device.bluelight.reactiondist", "25",
              "--device.bluelight.mingapfactor", "0.5"]
 if options.passenger_routes:
     args += [
@@ -163,6 +164,13 @@ if options.end_time is not None:
     args += ["--end", str(options.end_time)]
 if GUI:
     args += ["--start", "--delay", "0"]
+# Test hook (crash hunting): SUMO_OVERRIDE="--opt value ..." replaces those options' values or adds them.
+_override = os.environ.get("SUMO_OVERRIDE", "").split()
+for _key, _value in zip(_override[::2], _override[1::2]):
+    if _key in args:
+        args[args.index(_key) + 1] = _value
+    else:
+        args += [_key, _value]
 traci.start(["sumo-gui" if GUI else "sumo"] + args)
 
 net = sumolib.net.readNet(options.network_file)
