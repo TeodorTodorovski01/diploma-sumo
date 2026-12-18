@@ -9,7 +9,7 @@ user=${KAGGLE_USERNAME:-$(kaggle config view | awk '/username/{print $3}')}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 commit=$(git -C "$repo" rev-parse HEAD)
 git -C "$repo" branch -r --contains "$commit" | grep -q . || { echo "commit $commit is not on GitHub: push first"; exit 1; }
-extra=$(cat ~/diploma-sumo-runs/peak22/extra_args 2>/dev/null)
+extra=$(cat ~/diploma-sumo-runs/$tag/extra_args 2>/dev/null || cat ~/diploma-sumo-runs/peak22/extra_args)
 d=$(mktemp -d); slug=diploma-sumo-${tag//./-}
 sed -e "s/__COMMIT__/$commit/" -e "s/__TAG__/$tag/" -e "s/__SCALE__/$scale/" -e "s/__SEEDS__/$seeds/" \
     -e "s/__EXTRA__/$extra/" -e "s/__PAR__/$par/" "$repo/docs/kaggle/run_batch.py" > "$d/run_batch.py"
