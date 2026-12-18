@@ -30,4 +30,6 @@ case $arm in
 esac
 source "$REPO/venv/bin/activate"
 python "$REPO/centar/scenario.py" --seed "$seed" --accident-probability 0 $a --output-dir "$out" "$@" > "$out/log" 2>&1
-echo "$tag $arm $seed rc=$?"
+rc=$?
+echo "$tag $arm $seed rc=$rc"
+exit $rc   # run_one.sh marks a run done only on 0
