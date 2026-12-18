@@ -158,12 +158,16 @@ class DynamicBubble:
         for the window (ring 0) and its rings, in the order of distance from the ambulance."""
         ahead = route[max(index, 0):]
         window: dict[str, dict] = {}
+        prev = None
         for edge in ahead:
             tls = self.tls_of_edge.get(edge)
-            if tls and tls not in window:  # a junction the route crosses twice: its next visit counts
+            if tls and tls == prev:  # one signal over several nodes: the inner route edge is an approach too
+                window[tls]["approach"].add(edge)
+            elif tls and tls not in window:  # a junction the route crosses twice: its next visit counts
                 if len(window) == lookahead:
                     break
                 window[tls] = {"ring": 0, "approach": {edge}, "from": None, "toward": None}
+            prev = tls
         plan, blocked = dict(window), set(route)
         frontier = [(tls, set()) for tls in window]  # (junction, edges that lead back to its parent)
         for ring in range(1, depth + 1):

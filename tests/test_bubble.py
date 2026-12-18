@@ -55,6 +55,12 @@ class StreetPlanTest(unittest.TestCase):
         self.assertEqual(set(self.b.plan(ROUTE, 1, 3, 0)), {"n2", "n3", "n4"})   # n1 passed
         self.assertEqual(set(self.b.plan(ROUTE, 3, 3, 0)), {"n4"})               # fewer near the end
 
+    def test_signal_over_two_nodes_greens_both_route_approaches(self):
+        self.b.tls_of_edge["n1n2"] = "n1"  # pretend n1 and n2 are one joined signal
+        plan = self.b.plan(ROUTE, 0, 3, 0)
+        self.assertEqual(set(plan), {"n1", "n3", "n4"})
+        self.assertEqual(plan["n1"]["approach"], {"n0n1", "n1n2"})
+
     def test_ring_walk_skips_unsignalised_junctions_and_guards_the_length(self):
         plan = self.b.plan(ROUTE, 0, 3, 1)
         self.assertEqual({t for t, i in plan.items() if i["ring"] == 1}, {"r1", "r2", "r3", "n4"})  # n4: opposite carriageway
