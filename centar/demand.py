@@ -223,3 +223,33 @@ def generate_trips(net, trips_file: Path, vehicles: int, duration: float,
         "gateways": (len(sources), len(sinks)),
         **counts,
     }
+
+
+# Cut routes keep their entry time into the smaller map from free-flow speeds times this
+# factor; 0.8 allows for some congestion on the way in.
+CUT_SPEED_FACTOR = 0.8
+
+
+def cut_city_demand(city_net, city_net_file: Path, sub_net_file: Path, work_dir: Path,
+                    routes_file: Path, vehicles: int, duration: float, start_hour: float,
+                    seed: int, tools_dir: Path, env: dict) -> dict:
+    """City-wide census trips, routed on the city net, cut to the part inside a smaller
+    net (same edge IDs), so through-traffic is included. Returns generate_trips' summary
+    plus the number of cut routes."""
+    import subprocess
+    import sys
+    env = {**env, "SUMO_HOME": env.get("SUMO_HOME") or str(Path(tools_dir).parent)}  # cutRoutes needs it
+    city_trips, city_routes = work_dir / "city.trips.xml", work_dir / "city.rou.xml"
+    summary = generate_trips(city_net, city_trips, vehicles, duration, start_hour, seed)
+    subprocess.run(["duarouter", "-n", str(city_net_file), "-r", str(city_trips),
+                    "-o", str(city_routes), "--seed", str(seed), "--ignore-errors",
+                    "--no-step-log", "--no-warnings"], env=env, check=True)
+    subprocess.run([sys.executable, str(tools_dir / "route" / "cutRoutes.py"),
+                    str(sub_net_file), str(city_routes), "-o", str(routes_file),
+                    "--orig-net", str(city_net_file), "--speed-factor", str(CUT_SPEED_FACTOR),
+                    "--min-length", "2", "--disconnected-action", "discard"],
+                   env=env, check=True, stdout=subprocess.DEVNULL)
+    root = ET.parse(routes_file).getroot()
+    summary["cut"] = sum(v.tag == "vehicle" for v in root)
+    summary["city_routed"] = sum(v.tag == "vehicle" for v in ET.parse(city_routes).getroot())
+    return summary

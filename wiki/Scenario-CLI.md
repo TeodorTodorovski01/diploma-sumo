@@ -14,7 +14,7 @@ insert a temporary stopped-vehicle blockage, and launches the controller.
 
 | Option | Default | Meaning |
 |---|---:|---|
-| `--map {centar,skopje,skopjelite}` | `centar` | Selects network/config files. `centar` uses the preconfigured ambulance trip; the other two generate one. |
+| `--map {centar,skopje,skopjelite,centar_karposh}` | `centar` | Selects network/config files. `centar` uses the preconfigured ambulance trip; the others generate one. `centar_karposh` is cut from Skopje Lite; with `--demand census` the city trips are routed on Skopje Lite and cut to it, and its random ambulance trips pass 5+ traffic lights. |
 | `--vehicles N` | `1200` (random) / from statistics (census) | Number of passenger vehicles; must be greater than zero. With `--demand random` the script verifies the generated count; with `--demand census` up to 5% of trips may be dropped if they cannot be routed. |
 | `--demand {random,census}` | `random` | `random`: `randomTrips.py` on any road at a constant rate. `census`: trips between the 10 City of Skopje municipalities from official statistics (Census 2021 car-driver commuters, 2024 enterprises), a gravity model, an hourly profile and gateway traffic; Skopje maps only. See `centar/demand.py` and `reports/Skopje realistic traffic demand.pdf`. |
 | `--start-hour H` | `8` | Census demand only: clock time at simulation second 0. Sets the hourly profile (how many cars) and travel direction (home→work in the morning, work→home in the afternoon). |
@@ -28,6 +28,13 @@ insert a temporary stopped-vehicle blockage, and launches the controller.
 | `--accident-probability PERCENT` | `20` | Chance from `0` to `100` of adding one stopped passenger vehicle. Despite the option's name, this inserts a simple blockage, not a collision/damage model. |
 | `--accident-duration SECONDS` | `60` | Stop duration for the inserted blockage; must be positive. |
 | `--seed N` | `1` | Seed for passenger route generation, random ambulance route selection, and blockage selection. |
+| `--force-cycle` | off | Without priority, rewrite every signal to the green+red cycle (default keeps the network's programs). |
+| `--sumo-route` | off | Keep the fastest route chosen at departure; no live replanning. |
+| `--controller {fixed,bubble}` | `fixed` | With `--preempt`: `fixed` = green within `--preempt-distance` of the next signal; `bubble` = dynamic bubble (`centar/bubble.py`). |
+| `--preempt-distance M` | `120` | Fixed preemption trigger distance in metres. |
+| `--bubble-lookahead N`, `--bubble-depth D` | `3`, `1` | Dynamic bubble: signals ahead on the route, and neighbour rings around them. |
+| `--random-ambulance` | off | Centar only: a random ambulance trip chosen by `--seed` instead of the fixed one. |
+| `--ambulance-model {bluelight,plain}` | `bluelight` | `plain` removes the bluelight device: the ambulance stops at red. `bluelight` may pass red and turns on the rescue lane. |
 | `--green-seconds SECONDS` | `25` | Green contribution to the target cycle duration when normal cycles are active; must be positive. |
 | `--red-seconds SECONDS` | `25` | Red contribution to the target cycle duration when normal cycles are active; must be positive. |
 | `--search-algorithm {dijkstra,astar}` | from JSON (`dijkstra`) | Controller route search method. |

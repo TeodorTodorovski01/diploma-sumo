@@ -119,15 +119,21 @@ and output descriptions.
 
 The scenario command defaults to 1,200 passenger vehicles, an 1,800-second
 simulation, seed `1`, and a 20% chance of one 60-second blockage. The
-preconfigured central ambulance route departs at 300 seconds. A generated
-Skopje ambulance route also departs at 300 seconds unless changed.
+preconfigured central ambulance route departs at 300 seconds and a generated
+Skopje route also departs at 300 seconds; `--ambulance-depart` changes both.
 `--duration` must be greater than the ambulance departure time.
 
 Headless runs enable signal priority by default; GUI runs use normal signal
 cycles by default. `--preempt` explicitly enables priority and `--no-preempt`
-explicitly disables it. Without an explicit `--traffic-light-penalty`, the
-controller uses a zero-second penalty when signal priority is active and
-15 seconds otherwise. The checked-in route-search defaults are read from
+explicitly disables it. Without priority the network's own signal programs
+run unchanged; `--force-cycle` rewrites them to the `--green-seconds` +
+`--red-seconds` cycle. The traffic-light penalty comes from the JSON (`0`); the
+automatic 0/15-second choice applies only if the JSON value is `null`.
+`--ambulance-model plain` removes the bluelight device (the ambulance stops at
+red); the default `bluelight` also turns on SUMO's sublane model so other cars
+form a rescue lane. `--sumo-route` keeps the fastest route chosen at departure.
+SUMO runs with `--collision.action warn` (a crash never teleports the ambulance)
+and writes unfinished trips to `tripinfo.xml` with `arrival="-1"`. The checked-in route-search defaults are read from
 [`centar/search_defaults.json`](centar/search_defaults.json); training may
 update them after a trip completes. See [Ambulance routing](wiki/Ambulance-Routing.md)
 and [Training](wiki/Training.md) for details.
@@ -175,6 +181,7 @@ The Skopje network extent, input files, and rebuild command are documented in
 ## Documentation and support
 
 - [Wiki home](wiki/Home.md)
+- [Plan](docs/PLAN.md), [testing](docs/TESTING.md), [review 2026-12-08](docs/REVIEW-2026-12-08.md)
 - [Getting started](wiki/Getting-Started.md)
 - [Scenario command reference](wiki/Scenario-CLI.md)
 - [Ambulance routing and controller](wiki/Ambulance-Routing.md)

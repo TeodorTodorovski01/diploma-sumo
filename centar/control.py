@@ -7,6 +7,7 @@ import argparse
 import copy
 import json
 import math
+import os
 from pathlib import Path
 import time
 import traci
@@ -18,15 +19,14 @@ from search_defaults import (
 )
 from scenario import AMBULANCE_SPEED_FACTOR  # 115% of the speed limit
 from smart_city import EdgeTrafficMetric, collect_smart_city_metrics
+from bubble import YELLOW, DynamicBubble, predicted_seconds, yellow_state
 
 # ---------- settings you may want to change ----------
 AMB = "amb0"                      # vehicle ID of the ambulance in the route files
-PREEMPT_DISTANCE = 120            # [m] request green when a signal is this close
 PREEMPT_GREEN_SECONDS = 5         # [s] how long a requested green is held
 SMART_CITY_SAMPLE_INTERVAL = 30.0  # [s] heat-map sampling (never below the replan interval)
 AUTO_TLS_PENALTY_NO_PREEMPT = 15  # [s] automatic traffic-light penalty without priority
-GUI_SLOWDOWN_FROM = 295           # [s] GUI runs slow down from here (ambulance departs at 300)
-GUI_SLOWDOWN_SLEEP = 0.1          # [s] wall-clock pause per step while slowed down
+GUI_SLOWDOWN_SLEEP = 0.1          # [s] wall-clock pause per step once the ambulance is in
 QUEUE_REPORT_EVERY = 10           # [s] print the queue ahead of a stopped ambulance
 
 # GUI runs use normal signal cycles by default; --preempt opts in to ambulance priority.
@@ -44,6 +44,8 @@ parser.add_argument("--ambulance-route", default="amb.rou.xml")
 parser.add_argument("--config-file", default="run.sumocfg")
 parser.add_argument("--network-file", default="net.net.xml")
 parser.add_argument("--tripinfo-output")
+parser.add_argument("--preempt-distance", type=float, default=120,
+                    help="fixed preemption: request green when a signal is this close [m]")
 parser.add_argument("--route-pdf", default="ambulance-route.pdf")
 parser.add_argument("--map-name")
 parser.add_argument(
@@ -62,6 +64,30 @@ parser.add_argument(
     "--astar-heuristic-weight", type=non_negative_float,
     default=search_defaults.astar_heuristic_weight,
 )
+parser.add_argument(
+    "--force-cycle", action="store_true",
+    help="without priority, rewrite every signal to the green+red cycle",
+)
+parser.add_argument(
+    "--ambulance-model", choices=("bluelight", "plain"), default="bluelight",
+    help="bluelight turns on SUMO's sublane model so other cars form a rescue lane",
+)
+parser.add_argument(
+    "--controller", choices=("fixed", "bubble"), default="fixed",
+    help="signal priority: fixed = green within 120 m of the next signal; bubble = "
+         "proactively clear the next 3 route junctions and their neighbours",
+)
+parser.add_argument("--bubble-lookahead", type=int, default=3,
+                    help="bubble: signals on the route to clear ahead (default: 3)")
+parser.add_argument("--bubble-depth", type=int, default=1,
+                    help="bubble: neighbour rings around those junctions (default: 1)")
+parser.add_argument("--route-cost", choices=("live", "bubble"), default="live",
+                    help="own route: live = cars' travel time now; bubble = on roads that end at a "
+                         "signal, the time the bubble predicts for the ambulance")
+parser.add_argument("--car-rerouting", type=float, default=0,
+                    help="cars re-route around jams every N s (0 = fixed routes)")
+parser.add_argument("--car-routing-algorithm", choices=("dijkstra", "astar"), default="dijkstra",
+                    help="SUMO router of the cars' rerouting devices (astar avoids a SUMO 1.28/1.29 crash)")
 parser.add_argument("--scenario-parameters", type=json.loads, default={})
 parser.add_argument("--end-time", type=float)
 parser.add_argument(
@@ -80,7 +106,11 @@ if not isinstance(options.scenario_parameters, dict):
 GUI = options.gui
 PREEMPT = options.preempt or not options.no_preempt and not GUI
 OWN_ROUTE = not options.sumo_route
+if options.route_cost == "bubble" and not (PREEMPT and OWN_ROUTE and options.controller == "bubble"):
+    parser.error("--route-cost bubble needs --preempt --controller bubble and its own route")
 REPLAN = options.replan_interval
+PREEMPT_DISTANCE = options.preempt_distance  # [m] fixed preemption trigger
+SIGNAL_EVENTS: list[tuple] = []  # (time, tls, controller, event, seconds) -> signals.csv
 # [s] kazna za semafor na kraj od ulica
 TLS_PENALTY = (
     options.traffic_light_penalty
@@ -95,12 +125,38 @@ ASTAR_HEURISTIC_WEIGHT = options.astar_heuristic_weight
 tag = ("own" if OWN_ROUTE else "sumo") + \
     ("_preempt" if PREEMPT else "_nopreempt")
 args = ["-c", options.config_file, "--no-step-log",
-        "--tripinfo-output", options.tripinfo_output or f"tripinfo_{tag}.xml"]
+        "--tripinfo-output", options.tripinfo_output or f"tripinfo_{tag}.xml",
+        # A crash must not teleport the ambulance ahead for free.
+        "--collision.action", "warn",
+        "--tripinfo-output.write-unfinished"]
+# Raw data for later analysis, next to tripinfo.xml (only when the caller names that file).
+DATA_DIR = os.path.dirname(os.path.abspath(options.tripinfo_output)) if options.tripinfo_output else None
+if DATA_DIR:
+    args += ["--summary-output", os.path.join(DATA_DIR, "summary.xml"),        # network per second
+             "--statistic-output", os.path.join(DATA_DIR, "stats.xml"),       # totals, teleports
+             "--fcd-output", os.path.join(DATA_DIR, "amb_fcd.xml"),          # ambulance trace
+             "--device.fcd.explicit", AMB]
+    if "additional-files" not in open(options.config_file).read():
+        edgedata = os.path.join(DATA_DIR, "edgedata.add.xml")
+        with open(edgedata, "w") as f:  # per-road speed/occupancy, 5-minute bins
+            f.write('<additional><edgeData id="ed" period="300" file="edgedata.xml"/></additional>\n')
+        args += ["--additional-files", edgedata]
+if options.ambulance_model == "bluelight":
+    args += ["--lateral-resolution", "0.8",  # rescue lane needs the sublane model
+             # React from 150 m (SUMO default 25 m), so a queue at a red moves aside early,
+             # and squeeze to half the usual gap to free room.
+             "--device.bluelight.reactiondist", "150",
+             "--device.bluelight.mingapfactor", "0.5"]
 if options.passenger_routes:
     args += [
         "--route-files",
         f"{options.passenger_routes},{options.ambulance_route}",
     ]
+if options.car_rerouting > 0:
+    # Drivers avoid jams (like a navigation app); without this, fixed routes gridlock big maps.
+    args += ["--device.rerouting.probability", "1",
+             "--device.rerouting.period", f"{options.car_rerouting:g}",
+             "--routing-algorithm", options.car_routing_algorithm]
 if options.end_time is not None:
     args += ["--end", str(options.end_time)]
 if GUI:
@@ -142,8 +198,14 @@ def live_edge_costs():
 
     def cost(eid):
         if eid not in costs:
-            costs[eid] = traci.edge.getTraveltime(eid) + (
-                TLS_PENALTY if eid in ENDS_AT_SIGNAL else 0)
+            if options.route_cost == "bubble" and eid in ENDS_AT_SIGNAL:
+                edge = EDGES[eid]
+                costs[eid] = predicted_seconds(edge.getLength() / edge.getSpeed(),
+                                               traci.edge.getLastStepHaltingNumber(eid),
+                                               options.bubble_lookahead)
+            else:
+                costs[eid] = traci.edge.getTraveltime(eid) + (
+                    TLS_PENALTY if eid in ENDS_AT_SIGNAL else 0)
         return costs[eid]
     return cost
 
@@ -218,40 +280,70 @@ def set_normal_signal_cycles(green_seconds, red_seconds):
 cache = {}
 
 
+def active_logic(tls):
+    program = traci.trafficlight.getProgram(tls)
+    return next(l for l in traci.trafficlight.getAllProgramLogics(tls) if l.programID == program)
+
+
 def green_phase(tls, link):
-    """Find and cache the signal program phase that gives this link a green."""
+    """Find and cache the running program's phase that gives this link a green."""
     if (tls, link) not in cache:
-        logic = traci.trafficlight.getAllProgramLogics(tls)[0]
+        logic = active_logic(tls)
         cache[(tls, link)] = next(
             (i for i, p in enumerate(logic.phases) if p.state[link] in "Gg"), None)
     return cache[(tls, link)]
 
 
+PREEMPT_PENDING: dict[str, tuple] = {}  # tls -> (until, program, phase): yellow before the green
+
+
+def settle_preempt(t):
+    """Switch to the requested green once its yellow is over. Called every step."""
+    for tls, (until, program, ph) in list(PREEMPT_PENDING.items()):
+        if t >= until:
+            del PREEMPT_PENDING[tls]
+            traci.trafficlight.setProgram(tls, program)
+            traci.trafficlight.setPhase(tls, ph)
+            traci.trafficlight.setPhaseDuration(tls, PREEMPT_GREEN_SECONDS)
+
+
 def preempt(t):
     """When the ambulance is close to a signal, request a short green phase."""
     for tls, link, dist, state in traci.vehicle.getNextTLS(AMB):
-        if dist > PREEMPT_DISTANCE:
+        if dist > PREEMPT_DISTANCE or tls in PREEMPT_PENDING:
             continue
         if state in "Gg":
             if traci.trafficlight.getNextSwitch(tls) - t < PREEMPT_GREEN_SECONDS:
                 traci.trafficlight.setPhaseDuration(tls, PREEMPT_GREEN_SECONDS)
+                SIGNAL_EVENTS.append((t, tls, "fixed", "extend", PREEMPT_GREEN_SECONDS))
         else:
             ph = green_phase(tls, link)
             if ph is not None:
-                traci.trafficlight.setPhase(tls, ph)
-                traci.trafficlight.setPhaseDuration(tls, PREEMPT_GREEN_SECONDS)
+                # Same rule as the bubble: greens that the new phase cuts (or a running yellow)
+                # get YELLOW seconds first, so fixed and bubble pay the same switching cost.
+                current = traci.trafficlight.getRedYellowGreenState(tls)
+                yellow = yellow_state(current, active_logic(tls).phases[ph].state)
+                if yellow != current or "y" in current.lower():
+                    program = traci.trafficlight.getProgram(tls)
+                    traci.trafficlight.setRedYellowGreenState(tls, yellow)
+                    PREEMPT_PENDING[tls] = (t + YELLOW, program, ph)
+                else:
+                    traci.trafficlight.setPhase(tls, ph)
+                    traci.trafficlight.setPhaseDuration(tls, PREEMPT_GREEN_SECONDS)
+                SIGNAL_EVENTS.append((t, tls, "fixed", "switch", PREEMPT_GREEN_SECONDS))
 
 # ---------- eden tek na simulacija ----------
 
 
 def run_once():
     run_started_at = time.perf_counter()
-    if not PREEMPT:
+    if not PREEMPT and options.force_cycle:
         set_normal_signal_cycles(GREEN_SECONDS, RED_SECONDS)
     t0 = dst = None
     ambulance_trip_seconds = None
     optimal_estimated_seconds = None
     last_plan, tracking = -1e9, False
+    bubble = DynamicBubble(net, AMB, options.bubble_lookahead, options.bubble_depth, SIGNAL_EVENTS) if PREEMPT and options.controller == "bubble" else None
     traversed_edges = []
     traffic_metrics: dict[str, EdgeTrafficMetric] = {}
     traffic_sample_count = 0
@@ -264,6 +356,9 @@ def run_once():
         t = traci.simulation.getTime()
         vehicle_ids = traci.vehicle.getIDList()  # one TraCI call per step
         ambulance_present = AMB in vehicle_ids
+        if bubble:
+            bubble.settle(t)  # finish yellow-then-release, also after the ambulance has left
+        settle_preempt(t)
         if t - last_traffic_sample >= max(SMART_CITY_SAMPLE_INTERVAL, REPLAN):
             active_edge_ids = set()
             for vehicle_id in vehicle_ids:
@@ -284,10 +379,12 @@ def run_once():
                 not traversed_edges or traversed_edges[-1] != road_id
             ):
                 traversed_edges.append(road_id)
-        if GUI and t >= GUI_SLOWDOWN_FROM:
+        if GUI and ambulance_present:
             time.sleep(GUI_SLOWDOWN_SLEEP)
 
         if AMB in traci.simulation.getArrivedIDList():
+            if bubble:
+                bubble.release_all(t)
             if t0 is not None:
                 ambulance_trip_seconds = t - t0
                 print(f"{AMB}: duration = {ambulance_trip_seconds:.0f} s  [{tag}]")
@@ -312,6 +409,7 @@ def run_once():
             # Keep the original route's destination even when using our own route.
             dst = sumo_route[-1]
             print(f"SUMO ruta: {len(sumo_route)} ulici")
+            print(f"signals on route: {len(traci.vehicle.getNextTLS(AMB))}")
         if GUI and not tracking:
             traci.gui.trackVehicle("View #0", AMB)
             traci.gui.setZoom("View #0", 1500)
@@ -340,8 +438,17 @@ def run_once():
                     print("plan neuspesen:", ex)
                 last_plan = t
 
-        if PREEMPT:
+        if bubble:
+            bubble.step(t)
+        elif PREEMPT:
             preempt(t)
+
+    if bubble:
+        bubble.finish(traci.simulation.getTime())
+    if DATA_DIR:
+        with open(os.path.join(DATA_DIR, "signals.csv"), "w") as f:
+            f.write("time,tls,controller,event,seconds\n")
+            f.writelines(f"{t:g},{tls},{c},{e},{sec:g}\n" for t, tls, c, e, sec in SIGNAL_EVENTS)
 
     if traversed_edges:
         if ambulance_trip_seconds is not None:
@@ -353,6 +460,7 @@ def run_once():
             measured_trip = "not started"
         pdf_parameters = {
             "Search algorithm": SEARCH_ALGORITHM.upper(),
+            "Signal controller": options.controller if PREEMPT else "none",
             "Route objective": "Estimated travel time",
             "Replan interval": f"{REPLAN:g} s",
             "Traffic-light penalty": f"{TLS_PENALTY:g} s",

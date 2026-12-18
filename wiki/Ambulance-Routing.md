@@ -37,7 +37,8 @@ heuristic contribution.
 - `--traffic-light-penalty` is an added estimated cost, in seconds, per
   edge whose endpoint is a traffic light. It is not a measured signal wait.
 - If the JSON penalty is `null` and the CLI option is omitted, the controller
-  chooses zero with preemption and 15 seconds without it.
+  chooses zero with preemption and 15 seconds without it. The checked-in JSON
+  holds `0`, so this automatic choice is off unless you set it back to `null`.
 - These values affect route selection, not the underlying SUMO vehicle travel
   speed.
 
@@ -54,7 +55,7 @@ current state is already green but it is about to switch in less than five
 seconds, it extends the current phase. This is a simple simulation control
 strategy; it is not a citywide signal coordination policy.
 
-When priority is off, the controller updates the active signal programs. The
+When priority is off, the signal programs run unchanged. With `--force-cycle`, the controller updates the active signal programs. The
 sum `--green-seconds + --red-seconds` is the target cycle duration; existing
 yellow and other non-green phases are preserved, and green phases are scaled
 to fill the remaining time. Consequently, these options do not force each
@@ -90,7 +91,9 @@ Run `python control.py --help` for current help. All controller options:
 | `--astar-heuristic-weight N` | JSON setting | Non-negative A* heuristic multiplier. |
 | `--scenario-parameters JSON` | `{}` | JSON object of extra setting/value pairs printed in the route PDF table. |
 | `--end-time SECONDS` | config limit | Optional simulation end time. |
-| `--green-seconds SECONDS` | `25` | Green contribution used for normal signal cycles. |
+| `--force-cycle` | off | Without priority, rewrite every signal to the green+red cycle. |
+| `--ambulance-model {bluelight,plain}` | `bluelight` | `bluelight` adds `--lateral-resolution 0.8` so other cars form a rescue lane, with a 150 m reaction distance and half the usual gap (`--device.bluelight.reactiondist`, `mingapfactor`). The bluelight device itself is set in the route file. |
+| `--green-seconds SECONDS` | `25` | Green contribution used with `--force-cycle`. |
 | `--red-seconds SECONDS` | `25` | Red contribution used for normal signal cycles. |
 | `--help` | — | Display help and exit. |
 

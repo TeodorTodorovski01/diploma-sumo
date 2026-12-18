@@ -1,0 +1,36 @@
+# Testing
+
+## Unit tests
+
+```bash
+venv/bin/python -m unittest discover -s tests
+```
+
+7 tests: training checkpoints (`test_training.py`), census demand
+(`test_demand.py`), traffic metrics and heat-map PDF (`test_smart_city.py`).
+Not covered: `control.py` (edge costs, planning, preemption).
+
+## Experiment protocol
+
+The paired-arm harness is in `review-2026-12-08/`. It runs the repo's own
+`scenario.py`; all output goes to a work dir.
+
+1. `export S=<work dir>`
+2. Run jobs: `echo "TAG ARM SEED [scenario args]" | xargs -L1 review-2026-12-08/job.sh`
+   Arms: `stuck` (plain ambulance, SUMO fastest route, no priority), `regular` (bluelight +
+   rescue lane, SUMO route, no priority), `fixed` (fixed preemption: green within 120 m),
+   `bubble` (dynamic bubble), `fixed_plain` / `bubble_plain` (same, plain ambulance),
+   `lNdM` (bubble with look-ahead N, depth M), `fNNN` (fixed preemption at NNN m),
+   `bubble_sumo` (bubble on SUMO's route: signals only).
+   Export everything to CSV: `python3 review-2026-12-08/collect.py $S/out DEST [--edges]`.
+3. Summarise: `python3 review-2026-12-08/metrics.py $S/out/TAG` (needs scipy).
+
+Checklist per batch:
+- [ ] same seeds in every arm
+- [ ] ambulance finished in every run (else count as did-not-finish)
+- [ ] ambulance teleports = 0, total teleports under 1%
+- [ ] report median, 95% CI and Wilcoxon p, not single runs
+- [ ] report other cars' timeLoss and ambulance junction conflicts
+
+Never run `training.py` without `--no-apply` during experiments: it rewrites
+`centar/search_defaults.json`.

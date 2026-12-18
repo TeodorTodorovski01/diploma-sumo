@@ -1,0 +1,25 @@
+\contentsline {section}{\numberline {1}The problem and the question}{2}{section.1}%
+\contentsline {section}{\numberline {2}Tools and road graph}{2}{section.2}%
+\contentsline {paragraph}{SUMO.}{2}{section*.2}%
+\contentsline {paragraph}{TraCI.}{2}{section*.3}%
+\contentsline {paragraph}{Road graph.}{2}{section*.4}%
+\contentsline {section}{\numberline {3}Maps and demand}{2}{section.3}%
+\contentsline {section}{\numberline {4}Ambulance behavior and routing}{2}{section.4}%
+\contentsline {section}{\numberline {5}Three signal-control approaches}{3}{section.5}%
+\contentsline {subsection}{\numberline {5.1}Regular: siren only}{3}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}Fixed preemption}{3}{subsection.5.2}%
+\contentsline {subsection}{\numberline {5.3}Dynamic bubble}{3}{subsection.5.3}%
+\contentsline {subsection}{\numberline {5.4}Live-route second test}{3}{subsection.5.4}%
+\contentsline {section}{\numberline {6}Experiment design and fairness}{4}{section.6}%
+\contentsline {section}{\numberline {7}Results so far}{4}{section.7}%
+\contentsline {subsection}{\numberline {7.1}Centar, normal traffic}{4}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}Skopje Lite rush hour}{5}{subsection.7.2}%
+\contentsline {subsection}{\numberline {7.3}A diagnostic result: bubble plain}{5}{subsection.7.3}%
+\contentsline {subsection}{\numberline {7.4}What remains unmeasured}{5}{subsection.7.4}%
+\contentsline {section}{\numberline {8}What prior research says}{6}{section.8}%
+\contentsline {section}{\numberline {9}Pending: code review findings}{6}{section.9}%
+\contentsline {section}{\numberline {10}Pending: SUMO crash investigation}{6}{section.10}%
+\contentsline {section}{\numberline {11}Open questions and next steps}{6}{section.11}%
+\contentsline {section}{\numberline {A}Glossary}{6}{section.A}%
+\contentsline {section}{\numberline {B}CLI and file map}{7}{section.B}%
+\contentsline {section}{\numberline {C}Sources used}{7}{section.C}%

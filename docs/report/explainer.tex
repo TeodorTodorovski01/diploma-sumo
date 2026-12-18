@@ -1,0 +1,185 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs,tabularx,longtable,array}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\title{Explaining the Skopje Ambulance Simulation}
+\author{Project explainer for the thesis author}
+\date{18 December 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+This document explains the simulator, its ambulance controllers, the planned comparisons, and the results available so far. SUMO models road traffic. The code connects to it while it runs, changes the ambulance route when enabled, and can request traffic signal changes. The current thesis design compares a siren-only run with fixed-distance signal preemption and a queue-aware bubble controller. Results are preliminary: the small Centar result is not statistically significant, and the larger rush-hour runs are affected by few seeds and simulator crashes.
+\end{abstract}
+\tableofcontents
+\newpage
+\section{The problem and the question}
+An ambulance can lose time in traffic and at intersections. A siren changes how other simulated drivers behave, but does not itself coordinate traffic signals. The project asks whether giving the ambulance signal priority helps it reach its destination, and whether preparing a wider corridor helps further.
+
+The revised protocol in \texttt{docs/PLAN.md} separates two effects. The main comparison keeps the same SUMO route in each arm and changes signal control. A second comparison enables live route replanning every 30 simulation seconds. This avoids calling a faster initial route a benefit of repeated replanning.
+
+The thesis evaluates these ideas on Skopje road networks. It is not yet a validated model of emergency response in the real city. Signal plans are simulated, and demand contains stated assumptions.
+
+\section{Tools and road graph}
+\paragraph{SUMO.} SUMO means Simulation of Urban MObility. It is software that simulates vehicles moving through a road network, including queues and traffic lights.
+\paragraph{TraCI.} TraCI means Traffic Control Interface. It lets the Python controller inspect and change a running SUMO simulation. The controller reads the ambulance route, current travel estimates, queues and signal states, then may set a route or signal state.
+\paragraph{Road graph.} The controller represents each drivable road edge as a graph node. A directed connection joins two nodes when the ambulance can drive from one road edge to the next. Dijkstra's algorithm searches for a lowest-cost route. A* uses the same costs plus a straight-line travel-time estimate to guide its search. Edge cost is current SUMO travel time, plus a configurable penalty when the edge ends at a signal.
+
+A \emph{phase} is one state in a traffic light's repeating sequence, such as one set of approaches being green while others are red. \emph{Preemption} means interrupting or changing that sequence to give an emergency vehicle a favorable green. It can delay other approaches.
+
+\section{Maps and demand}
+The code supports Centar, Centar+Karposh, Skopje Lite, and the full Skopje network. The brief describes Centar as having 8 signals and taking about 16 seconds per run; Centar+Karposh has 185 signals and takes about 4 minutes; Skopje Lite represents a larger area and takes about 10 minutes. These timings describe the supplied environment and are not performance guarantees.
+
+The census demand generator uses municipality-level car-driver commuter counts and estimated jobs to create origin-destination trips. An origin-destination (OD) pair is a trip's start and end. A gravity model assigns more trips to closer destinations. Trips are spread over the hour using a profile; the code says this hourly profile is a proxy based on injury-accident timing, pending measured traffic counts. The external-trip share is also an assumption. Therefore “census demand” means census-informed synthetic trips, not observed individual journeys.
+
+The experiment label 2.2x means the AM-peak estimate at a scale of 2.2. It is a demand multiplier, not a measured traffic count. Skopje Lite in the rush-hour test also reroutes passenger cars every 300 seconds.
+
+\section{Ambulance behavior and routing}
+The ambulance has a SUMO bluelight device in every thesis arm. In this simulation that device can let it pass a red light. With SUMO's sublane model enabled, surrounding cars may move aside to form a \emph{rescue lane}: an open path through queued traffic. This is a model behavior, not a claim that all drivers in Skopje would respond this way.
+
+A route is the sequence of road edges from start to destination. In the first test, the route is held to SUMO's route so signal policy is the changed factor. In the second test, the controller recalculates a route using live edge travel-time estimates every 30 seconds. Replanning means replacing the remaining route while the trip is in progress. The ambulance's modeled top speed is 115\% of the road speed limit, according to the scenario code.
+
+A \emph{seed} is the starting value for pseudo-random choices. Using the same seed across arms pairs runs with similar generated traffic, making comparisons less noisy. A paired comparison uses the same seeds for both arms.
+
+\section{Three signal-control approaches}
+\subsection{Regular: siren only}
+The ambulance has the siren model, but receives no signal access from the controller. The signals keep their usual simulated programs. This is the baseline for the main test.
+\subsection{Fixed preemption}
+The controller looks at the next signal on the route. At a chosen distance, it requests the phase that gives the ambulance's link a green. The experiment sweeps 50, 100, 150, 200, 300 and 500 metres. A metre is the standard unit of distance. A fixed-distance trigger is simple but does not directly account for how long a queue will take to clear.
+\subsection{Dynamic bubble}
+The bubble controller considers the next three signals along the ambulance route and one ring of connected neighboring signals. It weighs movements that drain the route corridor positively and movements that feed traffic into the corridor negatively. The ambulance's own movement gets the strongest priority. A neighboring signal is part of the ring when its movements connect to route exits or feed roads leading into the route.
+
+The controller activates a route signal if the ambulance is within 120 metres or if the queue ahead is predicted to take longer to clear than the ambulance needs to arrive, with a 5-second margin. Code estimates queue clearance as startup time plus two seconds per halted car. The simplified rule is:
+\[
+ t_{clear}=2+2q, \qquad \text{activate if } d/v \leq t_{clear}+5 \quad\text{or } d\leq120\text{ m},
+\]
+where $q$ is the number of halted vehicles ahead, $d$ is distance, and $v$ is the ambulance's allowed speed. This is an engineering estimate, not a measured discharge time. Each signal switch first changes green movements that are being stopped to yellow for 3 seconds. The controller releases route signals after the ambulance passes; outer ring signals have a maximum hold of 60 seconds and a 20-second cooldown.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=12mm, sig/.style={draw,rounded corners,minimum width=17mm,minimum height=9mm,align=center}, amb/.style={-Latex,very thick,blue}, ring/.style={draw,dashed,rounded corners,inner sep=5mm,fill=orange!9}]
+\node[sig] (a) {Route signal 1};
+\node[sig,right=of a] (b) {Route signal 2};
+\node[sig,right=of b] (c) {Route signal 3};
+\node[below=of b] (ambulance) {Ambulance direction};
+\draw[amb] (a) -- (b); \draw[amb] (b) -- (c);
+\node[sig,above=of b] (u) {Connected neighbor};
+\node[sig,below=of b,yshift=-9mm] (v) {Connected neighbor};
+\draw[gray,->] (u) -- (b); \draw[gray,->] (v) -- (b);
+\begin{scope}[on background layer]
+\node[ring,fit=(a)(b)(c)(u)(v)] {};
+\end{scope}
+\node[above=of u,align=center] {Bubble: three route signals + one connected ring};
+\end{tikzpicture}
+\caption{Conceptual bubble. Arrows show the ambulance corridor; neighboring signals help drain exits or limit inflow. The drawing is schematic, not a map.}
+\end{figure}
+
+\subsection{Live-route second test}
+The second test repeats regular, fixed-preemption and bubble arms while recalculating the ambulance route every 30 seconds. The additional \texttt{bubble\_rr} arm uses bubble-predicted times in routing. The main comparisons and this second test should be reported separately because route choice differs.
+
+\section{Experiment design and fairness}
+The main test varies signal control while keeping the SUMO route the same. All arms use the siren model. The fixed sweep selects the distance to evaluate; bubble has a fixed queue-aware trigger and its defined corridor size. Identical seeds are used within a comparison. The second test adds live route replanning.
+
+Primary outcome is ambulance trip duration, the simulated seconds between departure and arrival. Useful supporting outcomes include whether the ambulance arrived, queue and waiting measures, how many signals the bubble used, and effects on other vehicles. A run that does not finish must not be treated as a fast arrival. For trip information, SUMO records an unfinished trip with arrival time -1; this is called a \emph{non-arrival} here. A \emph{teleport} is SUMO's mechanism for moving a stuck or jammed vehicle elsewhere in the network. Teleports can change the trip and traffic results, so they must be reported.
+
+Older review results in \texttt{docs/REVIEW-2026-12-08.md} used different arms and identified confounds. In particular, earlier comparisons sometimes rewrote signal cycles or compared a fastest route against a shortest-distance route. Those results are historical and are not interchangeable with the revised protocol.
+
+\section{Results so far}
+\subsection{Centar, normal traffic}
+The brief reports 20 seeds. Bubble was 8--12 seconds faster than siren-only, but the difference was not statistically significant. Compared with a no-siren baseline, bubble was 21--62 seconds faster and the difference was significant. The no-siren baseline is a distinct comparison and should not be confused with the main test, where every arm has a siren. The reported ranges are not individual-run durations; the source brief does not provide the exact summary statistic for each endpoint here.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.88\linewidth]{fig/results.png}
+\caption{Reported improvement ranges for Centar. The plot shows the ranges supplied in the brief, not an estimate of a mean. The siren-only comparison was not significant; the no-siren comparison was reported as significant.}
+\end{figure}
+
+\subsection{Skopje Lite rush hour}
+This is a high-demand 2.2x test with passenger-car rerouting every 300 seconds. Four seeds were attempted per arm. The regular arm arrived in 0 of 4 runs: two stalled and two ended in SUMO crashes. Bubble and preemption arms arrived in roughly 13--22 minutes. This is a small sample and the crash rate prevents a strong causal conclusion. SUMO 1.28 segfaults in about 30\% of these runs, according to the brief.
+
+\begin{table}[ht]
+\centering
+\begin{tabularx}{\linewidth}{l X X}
+\toprule
+Observation & What the supplied evidence says & How to read it \\
+\midrule
+Centar, normal traffic & Bubble vs siren-only: 8--12 s faster, not significant (20 seeds). & Direction is favorable, but evidence does not establish a reliable improvement. \\
+Centar, no-siren comparison & Bubble: 21--62 s faster; reported significant. & A different baseline; all main-test arms otherwise have a siren. \\
+Skopje Lite, rush hour & Regular: 0/4 arrivals; bubble/preemption: about 13--22 min. & Very few seeds and frequent simulator crashes. Treat as preliminary. \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of the result statements in the project brief.}
+\end{table}
+
+\subsection{A diagnostic result: bubble plain}
+The pilot CSV records zero bubble signals for the \texttt{bubble\_plain} arm. The brief explains why: with live replanning and no signal penalty while preemption is enabled, the ambulance route avoided signals. This arm therefore did not exercise the bubble controller. It is not evidence that the bubble had no effect.
+
+\subsection{What remains unmeasured}
+A robust estimate across many seeds and routes is not yet available for the revised design. The cost to other traffic, safety effects under realistic signal control, and sensitivity to bubble trigger choices need reporting. The simulation's congestion and crash behavior also need investigation before interpreting rush-hour outcomes as city performance.
+
+\section{What prior research says}
+The project research notes say deployed systems commonly use an ETA or detection trigger. The Opticom GPS patent gives example approach arrival times and queue extensions, but these are example settings, not universal defaults. The notes found no standard that fixes one trigger distance. Research discusses route-level or multi-signal coordination, while the explicit “three route signals plus one neighboring ring” design was not found as an established practice. The bubble is therefore a project design choice; its novelty claim should be cautious.
+
+The cited research notes contain uncertain findings. Their \texttt{[UNVERIFIED]} tags are preserved in \texttt{docs/research/papers.md} and \texttt{docs/research/real-world.md}; figures derived from snippets or secondary summaries should not be presented as verified facts. Those files are research notes, not a peer-reviewed evidence review.
+
+\section{Pending: code review findings}
+\textbf{Pending: filled in later}
+
+\section{Pending: SUMO crash investigation}
+\textbf{Pending: filled in later}
+
+\section{Open questions and next steps}
+\begin{itemize}
+\item Finish paired runs for the revised arms with enough seeds and report uncertainty, arrivals, and non-arrivals.
+\item Compare fixed trigger distances fairly on the same SUMO routes, then keep live-replanning results as a separate experiment.
+\item Measure delay to other vehicles and a safety proxy, alongside ambulance duration.
+\item Investigate the SUMO 1.28 crashes and distinguish simulator failure from traffic gridlock.
+\item Validate synthetic traffic and simulated signal plans against measured Skopje counts and travel times when those data are available.
+\item Test whether the bubble timing and its corridor size are effective; these are design parameters, not established standards.
+\end{itemize}
+
+\appendix
+\section{Glossary}
+\begin{description}
+\item[Arrival] SUMO's recorded completion of a vehicle's route. An arrival value of -1 means the trip did not finish.
+\item[Bluelight device] SUMO emergency-vehicle behavior that can permit passing red lights and coordinate driver reactions.
+\item[Bubble] A controller that prepares route signals and a connected ring of neighboring signals.
+\item[Demand] The generated passenger trips placed into the simulated road network.
+\item[Edge] A directed road segment in the network.
+\item[Phase] One traffic-light state in its signal program.
+\item[Preemption] Interrupting or changing a signal program to prioritize an emergency vehicle.
+\item[Rescue lane] A passage that vehicles form by moving aside in SUMO's sublane model.
+\item[Seed] A fixed pseudo-random starting value used to reproduce or pair generated scenarios.
+\item[Teleport] SUMO's relocation of a vehicle that is stuck or jammed.
+\item[Tripinfo] SUMO XML output with vehicle departure, arrival, duration, and other trip measures.
+\end{description}
+
+\section{CLI and file map}
+The scenario command is \texttt{python centar/scenario.py}. Common options include \texttt{--map} to select a network, \texttt{--seed} to fix generated randomness, \texttt{--demand census} and \texttt{--start-hour} for census-based trips, \texttt{--vehicles} and \texttt{--duration} for random demand size and run length, \texttt{--ambulance-from} / \texttt{--ambulance-to} or coordinate pairs for endpoints, and \texttt{--gui} for the graphical simulator. Controller options include \texttt{--preempt}, \texttt{--no-preempt}, \texttt{--controller}, \texttt{--preempt-distance}, \texttt{--replan-interval}, \texttt{--traffic-light-penalty}, and \texttt{--sumo-route}. Exact behavior and available values are documented in \texttt{wiki/Scenario-CLI.md} and \texttt{wiki/Ambulance-Routing.md}; flags can evolve, so use \texttt{--help} for the current interface.
+
+\begin{longtable}{p{.28\linewidth}p{.64\linewidth}}
+\toprule File & Role \\
+\midrule
+\endhead
+\texttt{centar/scenario.py} & Builds the selected scenario, traffic demand, and ambulance route. \\
+\texttt{centar/control.py} & Runs SUMO through TraCI, replans routes, and implements fixed preemption. \\
+\texttt{centar/bubble.py} & Implements dynamic bubble scoring, triggers, phase changes, and release. \\
+\texttt{centar/demand.py} & Creates census-informed passenger demand. \\
+\texttt{docs/PLAN.md} & Thesis goals and the revised experiment protocol. \\
+\texttt{docs/TESTING.md} & Test status and experiment checklist. \\
+\texttt{docs/review-2026-12-08/job.sh} & Maps experiment arm names to scenario options. \\
+\texttt{docs/research/} & Research notes; retain their uncertainty labels. \\
+\texttt{runs.csv} and run logs & Pilot measurements and per-run diagnostics, stored outside the repository. \\
+\bottomrule
+\end{longtable}
+
+\section{Sources used}
+This explainer is based on \texttt{README.md}; the project wiki pages; \texttt{docs/PLAN.md}; \texttt{docs/TESTING.md}; \texttt{docs/REVIEW-2026-12-08.md}; \texttt{docs/DESIGN-central-controller.md}; the scenario, control, bubble and demand code; \texttt{docs/review-2026-12-08/job.sh}; and the research notes \texttt{docs/research/real-world.md} and \texttt{docs/research/papers.md}. The discrete-systems and weighted-graphs notes were not present when this document was prepared. Result statements follow \texttt{docs/report/BRIEF.md}; pilot CSV and logs were read-only corroboration. No simulation was run for this document.
+\end{document}

@@ -1,6 +1,7 @@
 <routes>
   <vType id="amb" vClass="emergency" guiShape="emergency" speedFactor="1.15" speedDev="0" color="1,0,0">
     <param key="has.bluelight.device" value="true"/>
+    <param key="has.rerouting.device" value="false"/>
   </vType>
   <trip id="amb0" type="amb" depart="300" from="440197214" to="1339180170#0"/>
 </routes>

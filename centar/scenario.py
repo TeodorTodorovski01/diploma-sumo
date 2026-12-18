@@ -28,7 +28,10 @@ MAPS = {
     "centar": (BASE_DIR, "net.net.xml", "run.sumocfg"),
     "skopje": (BASE_DIR.parent / "skopje", "net.net.xml.gz", "skopje.sumocfg"),
     "skopjelite": (BASE_DIR.parent / "skopje", "skopjelite.net.xml", "skopjelite.sumocfg"),
+    "centar_karposh": (BASE_DIR.parent / "centar_karposh", "net.net.xml", "run.sumocfg"),
 }
+# Maps cut from a bigger one: census demand is made on the big map and cut to them.
+CUT_FROM = {"centar_karposh": "skopjelite"}
 # Only this map uses its fixed ambulance trip (centar/amb.rou.xml); the others
 # get a generated route that the --ambulance-* options control.
 PRECONFIGURED_AMBULANCE_MAP = "centar"
@@ -161,6 +164,9 @@ def generate_ambulance_route(
     destination_id: str | None = None,
     source_coordinates: tuple[float, float] | None = None,
     destination_coordinates: tuple[float, float] | None = None,
+    min_length: float = 8_000,
+    min_edges: int = 30,
+    min_signals: int = 0,
 ) -> tuple[str, str, int]:
     if source_id is not None and destination_id is not None:
         try:
@@ -175,7 +181,7 @@ def generate_ambulance_route(
                 raise RuntimeError(
                     f"Ambulance edge {edge_id!r} is not accessible to emergency vehicles"
                 )
-        path, _ = net.getShortestPath(source, destination, vClass="emergency")
+        path, _ = net.getFastestPath(source, destination, vClass="emergency")
         if not path:
             raise RuntimeError(
                 f"No emergency-vehicle route connects {source_id!r} to "
@@ -211,7 +217,7 @@ def generate_ambulance_route(
         candidate_pairs.sort(key=lambda candidate: candidate[0])
         selected_path = None
         for _, _, _, source, destination in candidate_pairs:
-            path, _ = net.getShortestPath(
+            path, _ = net.getFastestPath(
                 source, destination, vClass="emergency"
             )
             if path:
@@ -236,17 +242,23 @@ def generate_ambulance_route(
 
         rng = random.Random(seed)
         selected_path = None
-        for _ in range(500):
+        for _ in range(2000):
             source, destination = rng.sample(edges, 2)
             path, length = net.getShortestPath(
                 source, destination, vClass="emergency"
             )
-            if path and len(path) >= 30 and length >= 8_000:
+            if path and len(path) >= min_edges and length >= min_length:
+                # Long by distance, but driven on the fastest route.
+                path, _ = net.getFastestPath(source, destination, vClass="emergency")
+                signals = sum(e.getToNode().getType().startswith("traffic_light") for e in path)
+                if signals < min_signals:
+                    continue
                 selected_path = source.getID(), destination.getID(), path
                 break
         if selected_path is None:
             raise RuntimeError(
-                f"Could not find a long, connected emergency-vehicle route in {network_file}"
+                f"Could not find a long, connected emergency-vehicle route with "
+                f"{min_signals}+ signals in {network_file}"
             )
 
         source_id, destination_id, path = selected_path
@@ -267,6 +279,11 @@ def generate_ambulance_route(
     ET.SubElement(vehicle, "param", {
         "key": "has.bluelight.device",
         "value": "true",
+    })
+    # --car-rerouting is for cars only: the ambulance keeps the route we give it.
+    ET.SubElement(vehicle, "param", {
+        "key": "has.rerouting.device",
+        "value": "false",
     })
     ET.SubElement(vehicle, "route", {
         "edges": " ".join(edge.getID() for edge in path),
@@ -353,6 +370,42 @@ def parse_args() -> argparse.Namespace:
         help="contribution to target full-cycle duration; yellow is preserved (default: 25)",
     )
     parser.add_argument(
+        "--force-cycle", action="store_true",
+        help="without signal priority, rewrite every signal to the green+red cycle "
+             "(default: keep the network's own signal programs)",
+    )
+    parser.add_argument(
+        "--sumo-route", action="store_true",
+        help="keep the ambulance's fastest route from departure; no live replanning",
+    )
+    parser.add_argument(
+        "--controller", choices=("fixed", "bubble"), default="fixed",
+        help="signal priority: fixed (green within 120 m) or bubble (clear the next "
+             "3 route junctions and their neighbours early); needs priority on",
+    )
+    parser.add_argument(
+        "--random-ambulance", action="store_true",
+        help="centar: replace the fixed ambulance trip with a random one chosen by --seed",
+    )
+    parser.add_argument("--preempt-distance", type=float, default=120,
+                        help="fixed preemption: request green this close to a signal [m] (default: 120)")
+    parser.add_argument("--bubble-lookahead", type=int, default=3,
+                        help="bubble: signals on the route to clear ahead (default: 3)")
+    parser.add_argument("--bubble-depth", type=int, default=1,
+                        help="bubble: neighbour rings around those junctions (default: 1)")
+    parser.add_argument("--route-cost", choices=("live", "bubble"), default="live",
+                        help="own ambulance route: live = cars' travel time now; bubble = the bubble's "
+                             "predicted time on roads that end at a signal (needs --controller bubble)")
+    parser.add_argument("--car-rerouting", type=float, default=0,
+                        help="cars re-route around jams every N s, the ambulance never (default: 0 = fixed routes)")
+    parser.add_argument("--car-routing-algorithm", choices=("dijkstra", "astar"), default="dijkstra",
+                        help="SUMO router for the cars' rerouting (astar avoids a SUMO crash; default: dijkstra)")
+    parser.add_argument(
+        "--ambulance-model", choices=("bluelight", "plain"), default="bluelight",
+        help="bluelight: may pass red, other cars form a rescue lane; "
+             "plain: stops at red like any car (default: bluelight)",
+    )
+    parser.add_argument(
         "--search-algorithm",
         choices=("dijkstra", "astar"),
         default=search_defaults.search_algorithm,
@@ -432,10 +485,10 @@ def parse_args() -> argparse.Namespace:
             "Use either ambulance edge IDs or coordinate pairs, not both"
         )
     if options.map == PRECONFIGURED_AMBULANCE_MAP and (
-        edge_options_set or coordinate_options_set or options.ambulance_depart != 300
+        edge_options_set or coordinate_options_set
     ):
         parser.error(
-            "Ambulance start/destination options and --ambulance-depart "
+            "Ambulance start/destination options "
             f"are not supported with --map {PRECONFIGURED_AMBULANCE_MAP}"
         )
     if not 0 <= options.accident_probability <= 100:
@@ -453,7 +506,9 @@ def read_trip_time(tripinfo_file: Path) -> float | None:
         for _, entry in ET.iterparse(tripinfo, events=("end",)):
             if entry.tag == "tripinfo" and entry.get("id") == "amb0":
                 duration = entry.get("duration")
-                return None if duration is None else float(duration)
+                if duration is None or float(entry.get("arrival", 0)) < 0:
+                    return None  # still driving at the end (write-unfinished)
+                return float(duration)
     return None
 
 
@@ -536,7 +591,8 @@ def main() -> None:
         return
 
     map_dir, network_name, config_name = MAPS[options.map]
-    own_ambulance_route = options.map != PRECONFIGURED_AMBULANCE_MAP
+    own_ambulance_route = (
+        options.map != PRECONFIGURED_AMBULANCE_MAP or options.random_ambulance)
     output_dir = Path(options.output_dir)
     if not output_dir.is_absolute():
         output_dir = map_dir / output_dir
@@ -580,7 +636,16 @@ def main() -> None:
         import sumolib  # reading a big network is slow, so it is read only once
         net = sumolib.net.readNet(str(network_file))
 
-    if census_demand:
+    if census_demand and options.map in CUT_FROM:
+        from demand import cut_city_demand
+        city_dir, city_name, _ = MAPS[CUT_FROM[options.map]]
+        city_net = sumolib.net.readNet(str(city_dir / city_name))
+        summary = cut_city_demand(city_net, city_dir / city_name, network_file, output_dir,
+                                  routes_file, options.vehicles, options.duration,
+                                  options.start_hour, options.seed, tools_dir, child_env)
+        print(f"Census demand from {options.start_hour:g}:00: {summary['city_routed']} city "
+              f"trips routed, {summary['cut']} of them cross {options.map}.")
+    elif census_demand:
         from demand import generate_trips
         summary = generate_trips(net, trips_file, options.vehicles, options.duration,
                                  options.start_hour, options.seed)
@@ -612,7 +677,9 @@ def main() -> None:
 
     route_root = ET.parse(routes_file).getroot()
     generated_count = sum(vehicle.tag == "vehicle" for vehicle in route_root)
-    if census_demand:
+    if census_demand and options.map in CUT_FROM:
+        options.vehicles = generated_count  # only the trips that cross this map
+    elif census_demand:
         # A few trips can fall on roads with no connection; duarouter drops those.
         if generated_count < 0.95 * options.vehicles:
             raise RuntimeError(
@@ -640,11 +707,30 @@ def main() -> None:
                 tuple(options.ambulance_to_coordinates)
                 if options.ambulance_to_coordinates is not None else None
             ),
+            # Centar is small: a "long" random trip there is 1.5 km and 10 roads.
+            **({"min_length": 1_500, "min_edges": 10}
+               if options.map == PRECONFIGURED_AMBULANCE_MAP else
+               # A trip on side streets alone would give the signal controllers nothing to do.
+               {"min_length": 2_500, "min_edges": 15, "min_signals": 5}
+               if options.map in CUT_FROM else {}),
         )
         print(
             f"Skopje ambulance route: {source_id} -> {destination_id} "
             f"({route_length} roads)."
         )
+
+    if options.ambulance_model == "plain" or not own_ambulance_route:
+        # Work on a copy: strip the bluelight device and/or set the preconfigured trip's depart.
+        ambulance_root = ET.parse(ambulance_file)
+        for parent in ambulance_root.iter():
+            if parent.get("id") == "amb0":
+                parent.set("depart", f"{options.ambulance_depart:g}")
+            if options.ambulance_model == "plain":
+                for param in parent.findall("param"):
+                    if param.get("key") == "has.bluelight.device":
+                        parent.remove(param)
+        ambulance_file = output_dir / "ambulance.rou.xml"
+        ambulance_root.write(ambulance_file, encoding="UTF-8", xml_declaration=True)
 
     accident_id = None
     if add_blockage:
@@ -697,6 +783,8 @@ def main() -> None:
         "Blockage duration": f"{options.accident_duration:g} s",
         "Blockage inserted": accident_id or "none",
         "Signal priority": "enabled" if preemption_enabled else "disabled",
+        "Ambulance model": options.ambulance_model,
+        "Ambulance route": "fixed fastest" if options.sumo_route else "live replanning",
         "Green cycle setting": f"{options.green_seconds:g} s",
         "Red cycle setting": f"{options.red_seconds:g} s",
         "Output directory": str(options.output_dir),
@@ -718,7 +806,20 @@ def main() -> None:
         "--end-time", str(options.duration),
         "--green-seconds", str(options.green_seconds),
         "--red-seconds", str(options.red_seconds),
+        "--ambulance-model", options.ambulance_model,
+        "--controller", options.controller,
+        "--route-cost", options.route_cost,
+        "--preempt-distance", f"{options.preempt_distance:g}",
+        "--bubble-lookahead", str(options.bubble_lookahead),
+        "--bubble-depth", str(options.bubble_depth),
     ]
+    if options.force_cycle:
+        command.append("--force-cycle")
+    if options.car_rerouting > 0:
+        command.extend(["--car-rerouting", f"{options.car_rerouting:g}",
+                        "--car-routing-algorithm", options.car_routing_algorithm])
+    if options.sumo_route:
+        command.append("--sumo-route")
     if options.traffic_light_penalty is not None:
         command.extend([
             "--traffic-light-penalty",
