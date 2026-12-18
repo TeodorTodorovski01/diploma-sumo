@@ -62,6 +62,17 @@ def best_phase(phase_states: list[str], link_scores: dict[int, float]) -> str | 
         link_scores.get(i, 0.0) for i, c in enumerate(s) if c in "Gg"))
 
 
+def recovery_phase(phase_states: list[str], current: str, waiting: dict[int, float]) -> int:
+    """Program phase to hand a released signal back to. Like real controllers after a preemption,
+    serve the movements with the most waiting cars first; with nobody waiting, resume the phase
+    closest to what is showing."""
+    target = best_phase(phase_states, waiting) if any(waiting.values()) else None
+    if target is not None:
+        return phase_states.index(target)
+    overlap = [sum(a == b for a, b in zip(p, current)) for p in phase_states]
+    return overlap.index(max(overlap))
+
+
 def queue_seconds(halting: int) -> float:
     return STARTUP + HEADWAY * halting
 
@@ -82,6 +93,8 @@ class DynamicBubble:
         self.amb, self.lookahead, self.depth = ambulance_id, lookahead, depth
         # edge id -> [(tls, link, in_lane, out_lane)] for links leaving / entering that edge
         self.links_from: dict[str, list] = {}
+        # Lanes discharge side by side, so an edge's queue is its longest lane, not the sum.
+        self.edge_lanes = {e.getID(): [lane.getID() for lane in e.getLanes()] for e in net.getEdges()}
         self.links_into: dict[str, list] = {}
         self.tls_links: dict[str, list] = {}
         for tls in net.getTrafficLights():
@@ -92,6 +105,7 @@ class DynamicBubble:
                 self.tls_links.setdefault(tls.getID(), []).append(item)
         self.active: dict[str, dict] = {}   # tls -> {program, since, yellow_until, target}
         self.cooldown: dict[str, float] = {}
+        self.latched: set[str] = set()  # route signals called and not yet passed
         self.lockout: dict[str, float] = {}  # tls -> until: after MAX_PRESENCE, route signals too
         self.stall = Stall(ambulance_id)
         self.widen, self.widened_at = 0, 0.0  # extra rings while stalled
@@ -131,11 +145,15 @@ class DynamicBubble:
         for tls, link, distance, _state in upcoming:
             queue_ahead = 0
             for edge in corridor:
-                queue_ahead += traci.edge.getLastStepHaltingNumber(edge)
+                queue_ahead += max((halting(lane) for lane in self.edge_lanes.get(edge, ())), default=0)
                 if any(item[0] == tls for item in self.links_from.get(edge, [])):
                     break
-            if distance <= ALWAYS_WITHIN or distance / speed <= queue_seconds(queue_ahead) + MARGIN:
+            # Latched: once called, a route signal is held until the ambulance passes it (it leaves
+            # `upcoming`), as real systems do; a draining queue must not release and retake it.
+            if tls in self.latched or distance <= ALWAYS_WITHIN or \
+                    distance / speed <= queue_seconds(queue_ahead) + MARGIN:
                 wanted_ring1.append((tls, link))
+        self.latched = {tls for tls, _ in wanted_ring1}
 
         scores: dict[str, dict[int, float]] = {}
         ring1 = self.ring1 = {tls for tls, _ in wanted_ring1}
@@ -187,9 +205,9 @@ class DynamicBubble:
     def _release(self, tls: str, now: float, cooldown: bool = False, event: str = ""):
         entry = self.active.pop(tls)
         current = traci.trafficlight.getRedYellowGreenState(tls)
-        # Resume at the program phase closest to what is showing, so nothing jumps to green.
-        overlap = [sum(a == b for a, b in zip(p, current)) for p in entry["phases"]]
-        phase = overlap.index(max(overlap))
+        waiting = {link: traci.lane.getLastStepHaltingNumber(in_lane)
+                   for _tls, link, in_lane, _out in self.tls_links[tls]}
+        phase = recovery_phase(entry["phases"], current, waiting)
         yellow = yellow_state(current, entry["phases"][phase])
         if yellow != current or "y" in current.lower():
             # Greens that the resumed phase cuts get a yellow first; step() hands the signal back.

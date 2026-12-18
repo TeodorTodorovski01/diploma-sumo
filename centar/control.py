@@ -203,7 +203,8 @@ def live_edge_costs():
             if options.route_cost == "bubble" and eid in ENDS_AT_SIGNAL:
                 edge = EDGES[eid]
                 costs[eid] = predicted_seconds(edge.getLength() / edge.getSpeed(),
-                                               traci.edge.getLastStepHaltingNumber(eid),
+                                               max(traci.lane.getLastStepHaltingNumber(lane.getID())
+                                                   for lane in edge.getLanes()),  # longest lane, as the bubble
                                                options.bubble_lookahead)
             else:
                 costs[eid] = traci.edge.getTraveltime(eid) + (

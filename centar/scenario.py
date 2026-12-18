@@ -839,7 +839,12 @@ def main() -> None:
     print(
         f"Generated {generated_count} passenger vehicles (seed {options.seed}).")
     print(f"Scenario files: {output_dir}")
-    subprocess.run(command, cwd=map_dir, env=child_env, check=True)
+    # Become the simulation instead of waiting for it: frees this process's copy of the network
+    # (~0.35 GB on Skopje Lite), so more runs fit in RAM. The exit code is the simulation's.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.chdir(map_dir)
+    os.execve(command[0], command, child_env)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "centar"))
 import bubble  # noqa: E402
-from bubble import Stall, best_phase, predicted_seconds, queue_seconds, yellow_state  # noqa: E402
+from bubble import Stall, best_phase, recovery_phase, predicted_seconds, queue_seconds, yellow_state  # noqa: E402
 
 
 class DynamicBubbleTest(unittest.TestCase):
@@ -47,6 +47,15 @@ class DynamicBubbleTest(unittest.TestCase):
         finally:
             bubble.traci.vehicle.getDistance = real
 
+
+    def test_recovery_serves_the_longest_wait_first(self):
+        phases = ["GGrr", "yyrr", "rrGG", "rryy"]
+        # Corridor (links 0-1) was held green; the cross street (links 2-3) has the queue.
+        self.assertEqual(recovery_phase(phases, "GGrr", {0: 1, 1: 0, 2: 6, 3: 4}), 2)
+        # Nobody waiting: resume what is showing, no needless switch.
+        self.assertEqual(recovery_phase(phases, "GGrr", {0: 0, 2: 0}), 0)
+        # Only yellow phases to choose from: fall back to the closest phase.
+        self.assertEqual(recovery_phase(["yyrr", "rryy"], "rryy", {0: 3}), 1)
 
 if __name__ == "__main__":
     unittest.main()
