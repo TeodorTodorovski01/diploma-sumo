@@ -14,6 +14,7 @@ COMMIT = "__COMMIT__"
 TAG = "__TAG__"
 SCALE = "__SCALE__"
 SEEDS = "__SEEDS__"
+ARMS = "__ARMS__"
 EXTRA = "__EXTRA__"
 PAR = int("__PAR__")
 STOP_AFTER_H = 10.0  # [h] no new sims after this (the kernel dies at 12 h)
@@ -41,7 +42,7 @@ def stop_later():
 
 
 threading.Thread(target=stop_later, daemon=True).start()
-env = {**os.environ, "S": S, "TAG": TAG, "SCALE": SCALE, "SEEDS": SEEDS, "PAR": str(PAR), "MAXTEMP": "200"}
+env = {**os.environ, "S": S, "TAG": TAG, "SCALE": SCALE, "SEEDS": SEEDS, "ARMS": ARMS, "PAR": str(PAR), "MAXTEMP": "200"}
 # The driver removes a STOP file on start, so start it before the timer could fire.
 subprocess.run([f"{REPO}/docs/peak22/driver.sh"], env=env)
 sh(f"tail -5 {S}/{TAG}/progress.log")

@@ -18,6 +18,6 @@ cd "$P" || exit 1
 rm -f "$P/STOP"
 echo "$(date '+%F %T') driver start (pid $$, TAG=$TAG SCALE=$SCALE, PAR=${PAR:-3}, MAXTEMP=${MAXTEMP:-80}) extra='$EXTRA'" >> progress.log
 for s in ${SEEDS:-$(seq 1 20)}; do   # SEEDS="13 14 15" runs only those
-  for a in regular p050 p100 p150 p200 p300 p500 bubble; do echo "$a $s"; done
+  for a in ${ARMS:-regular p050 p100 p150 p200 p300 p500 bubble}; do   # ARMS="..." for other tests echo "$a $s"; done
 done | xargs -P "${PAR:-3}" -L 1 "$REPO/docs/peak22/run_one.sh"
 echo "$(date '+%F %T') driver end" >> progress.log
