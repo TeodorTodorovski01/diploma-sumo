@@ -19,6 +19,8 @@ case $arm in
   p[0-9][0-9][0-9]_live) a="--preempt --controller fixed --preempt-distance ${arm:1:3}";;
   bubble_live)  a="--preempt --controller bubble";;
   bubble_rr)    a="--preempt --controller bubble --route-cost bubble";;   # replans on the bubble's predicted times
+  legacy_live)  a="--preempt --controller legacy";;
+  bubble2_live) a="--preempt --controller bubble2";;
   # Legacy names, kept so old result folders can be re-run. NOTE: before 2026-12-18 "bubble" meant bubble_live.
   stuck)        a="--no-preempt --sumo-route --ambulance-model plain";;
   fixed)        a="--preempt --controller fixed";;
