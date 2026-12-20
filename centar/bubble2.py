@@ -43,12 +43,19 @@ class Bubble2(DynamicBubble):
             tls = plan[tls]["parent"]
         return tls
 
+    def is_stuck(self, now: float, ahead: list) -> bool:
+        return self.stall.update(now) and bool(ahead) and ahead[0][3] in "Gg"
+
+    def gate(self, plan: dict, now: float) -> dict:
+        """Hook for subclasses: drop plan entries that may not be held now."""
+        return plan
+
     def step(self, now: float):
         ahead = traci.vehicle.getNextTLS(self.amb)
-        stuck = self.stall.update(now) and bool(ahead) and ahead[0][3] in "Gg"
+        stuck = self.is_stuck(now, ahead)
         window, depth = self.escalate(now, stuck, ahead[0][0] if ahead else None)
         route, index = list(traci.vehicle.getRoute(self.amb)), traci.vehicle.getRouteIndex(self.amb)
-        plan = self.plan(route, index, window, depth)
+        plan = self.gate(self.plan(route, index, window, depth), now)
         self.joined &= set(plan)  # passed junctions drop out
         for tls, info in plan.items():
             if info["ring"] == 0 and tls not in self.joined:

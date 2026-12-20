@@ -376,8 +376,10 @@ def parse_args() -> argparse.Namespace:
         "--sumo-route", action="store_true",
         help="keep the ambulance's fastest route from departure; no live replanning",
     )
+    parser.add_argument("--bubble3-fixes", default="",
+                        help="bubble3: fix letters, any subset of LSRTEQ (docs/BUBBLE3-SPEC.md)")
     parser.add_argument(
-        "--controller", choices=("fixed", "bubble", "legacy", "bubble2"), default="fixed",
+        "--controller", choices=("fixed", "bubble", "legacy", "bubble2", "bubble3"), default="fixed",
         help="signal priority: fixed (green within 120 m) or bubble (clear the next "
              "3 route junctions and their neighbours early) or legacy (research-based "
              "route preemption); needs priority on",
@@ -729,6 +731,8 @@ def main() -> None:
         "--bubble-lookahead", str(options.bubble_lookahead),
         "--bubble-depth", str(options.bubble_depth),
     ]
+    if options.controller == "bubble3":
+        command.extend(["--bubble3-fixes", options.bubble3_fixes])
     if options.force_cycle:
         command.append("--force-cycle")
     if options.car_rerouting > 0:

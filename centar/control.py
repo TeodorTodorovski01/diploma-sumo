@@ -21,6 +21,7 @@ from scenario import AMBULANCE_SPEED_FACTOR  # 115% of the speed limit
 from smart_city import EdgeTrafficMetric, collect_smart_city_metrics
 from legacy_bubble import LegacyBubble
 from bubble2 import Bubble2
+from bubble3 import Bubble3
 from bubble import MAX_PRESENCE, YELLOW, DynamicBubble, Stall, predicted_seconds, yellow_state
 
 # ---------- settings you may want to change ----------
@@ -75,7 +76,7 @@ parser.add_argument(
     help="bluelight turns on SUMO's sublane model so other cars form a rescue lane",
 )
 parser.add_argument(
-    "--controller", choices=("fixed", "bubble", "legacy", "bubble2"), default="fixed",
+    "--controller", choices=("fixed", "bubble", "legacy", "bubble2", "bubble3"), default="fixed",
     help="signal priority: fixed = green within 120 m of the next signal; bubble = "
          "proactively clear the next 3 route junctions and their neighbours",
 )
@@ -83,6 +84,8 @@ parser.add_argument("--bubble-lookahead", type=int, default=3,
                     help="bubble: signals on the route to clear ahead (default: 3)")
 parser.add_argument("--bubble-depth", type=int, default=1,
                     help="bubble: neighbour rings around those junctions (default: 1)")
+parser.add_argument("--bubble3-fixes", default="",
+                    help="bubble3: letters of the fixes to enable, any subset of LSRTEQ (docs/BUBBLE3-SPEC.md)")
 parser.add_argument("--route-cost", choices=("live", "bubble"), default="live",
                     help="own route: live = cars' travel time now; bubble = on roads that end at a "
                          "signal, the time the bubble predicts for the ambulance")
@@ -373,6 +376,9 @@ def run_once():
         bubble = DynamicBubble(net, AMB, options.bubble_lookahead, options.bubble_depth, SIGNAL_EVENTS)
     elif PREEMPT and options.controller == "bubble2":
         bubble = Bubble2(net, AMB, options.bubble_lookahead, options.bubble_depth, SIGNAL_EVENTS)
+    elif PREEMPT and options.controller == "bubble3":
+        bubble = Bubble3(net, AMB, options.bubble_lookahead, options.bubble_depth, SIGNAL_EVENTS,
+                         options.bubble3_fixes)
     elif PREEMPT and options.controller == "legacy":
         bubble = LegacyBubble(net, AMB, events=SIGNAL_EVENTS)
     traversed_edges = []

@@ -13,6 +13,9 @@ case $arm in
   bubble)       a="--preempt --controller bubble --sumo-route";;          # + dynamic bubble (3 signals ahead, 1 neighbour ring)
   bubble2)      a="--preempt --controller bubble2 --sumo-route";;         # bubble with just-in-time take-over (docs/BUBBLE2-SPEC.md)
   legacy_bubble) a="--preempt --controller legacy --sumo-route";;      # prior-art route preemption (docs/LEGACY-BUBBLE-SPEC.md)
+  # bubble3 = bubble2 + fix letters (docs/BUBBLE3-SPEC.md)
+  bubble3_[LSRTEQ]*_live) l=${arm#bubble3_}; a="--preempt --controller bubble3 --bubble3-fixes ${l%_live}";;
+  bubble3_[LSRTEQ]*) a="--preempt --controller bubble3 --bubble3-fixes ${arm#bubble3_} --sumo-route";;
   # Second test: same three, ambulance replans its route live every 30 s.
   regular_live) a="--no-preempt";;
   preempt_live) a="--preempt --controller fixed";;
