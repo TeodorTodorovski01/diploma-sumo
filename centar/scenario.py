@@ -388,8 +388,9 @@ def parse_args() -> argparse.Namespace:
         "--random-ambulance", action="store_true",
         help="centar: replace the fixed ambulance trip with a random one chosen by --seed",
     )
-    parser.add_argument("--preempt-distance", type=float, default=120,
-                        help="fixed preemption: request green this close to a signal [m] (default: 120)")
+    parser.add_argument("--preempt-distance", type=lambda s: s if s == "dynamic" else float(s), default=120,
+                        help="fixed preemption: request green this close to a signal [m] (default: 120), "
+                             "or 'dynamic' (PD arm)")
     parser.add_argument("--bubble-lookahead", type=int, default=3,
                         help="bubble: signals on the route to clear ahead (default: 3)")
     parser.add_argument("--bubble-depth", type=int, default=1,
@@ -727,7 +728,8 @@ def main() -> None:
         "--ambulance-model", options.ambulance_model,
         "--controller", options.controller,
         "--route-cost", options.route_cost,
-        "--preempt-distance", f"{options.preempt_distance:g}",
+        "--preempt-distance", (options.preempt_distance if options.preempt_distance == "dynamic"
+                               else f"{options.preempt_distance:g}"),
         "--bubble-lookahead", str(options.bubble_lookahead),
         "--bubble-depth", str(options.bubble_depth),
     ]

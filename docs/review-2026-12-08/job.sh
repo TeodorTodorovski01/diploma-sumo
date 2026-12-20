@@ -10,6 +10,7 @@ case $arm in
   regular)      a="--no-preempt --sumo-route";;                          # real ambulance, no signal access
   preempt)      a="--preempt --controller fixed --sumo-route";;           # + green for the next signal at 120 m
   p[0-9][0-9][0-9]) a="--preempt --controller fixed --sumo-route --preempt-distance ${arm:1}";;  # at N m (sweep p050..p500)
+  PD)           a="--preempt --controller fixed --sumo-route --preempt-distance dynamic";;  # docs/PD-SPEC.md
   bubble)       a="--preempt --controller bubble --sumo-route";;          # + dynamic bubble (3 signals ahead, 1 neighbour ring)
   bubble2)      a="--preempt --controller bubble2 --sumo-route";;         # bubble with just-in-time take-over (docs/BUBBLE2-SPEC.md)
   legacy_bubble) a="--preempt --controller legacy --sumo-route";;      # prior-art route preemption (docs/LEGACY-BUBBLE-SPEC.md)
@@ -20,6 +21,7 @@ case $arm in
   regular_live) a="--no-preempt";;
   preempt_live) a="--preempt --controller fixed";;
   p[0-9][0-9][0-9]_live) a="--preempt --controller fixed --preempt-distance ${arm:1:3}";;
+  PD_live)      a="--preempt --controller fixed --preempt-distance dynamic";;
   bubble_live)  a="--preempt --controller bubble";;
   bubble_rr)    a="--preempt --controller bubble --route-cost bubble";;   # replans on the bubble's predicted times
   legacy_live)  a="--preempt --controller legacy";;

@@ -22,7 +22,8 @@ from smart_city import EdgeTrafficMetric, collect_smart_city_metrics
 from legacy_bubble import LegacyBubble
 from bubble2 import Bubble2
 from bubble3 import Bubble3
-from bubble import MAX_PRESENCE, YELLOW, DynamicBubble, Stall, predicted_seconds, yellow_state
+from bubble import (MAX_PRESENCE, YELLOW, DynamicBubble, Stall, dynamic_distance, predicted_seconds,
+                    yellow_state, D_MIN, D_MAX, V_FRACTION)
 
 # ---------- settings you may want to change ----------
 AMB = "amb0"                      # vehicle ID of the ambulance in the route files
@@ -47,8 +48,13 @@ parser.add_argument("--ambulance-route", default="amb.rou.xml")
 parser.add_argument("--config-file", default="run.sumocfg")
 parser.add_argument("--network-file", default="net.net.xml")
 parser.add_argument("--tripinfo-output")
-parser.add_argument("--preempt-distance", type=float, default=120,
-                    help="fixed preemption: request green when a signal is this close [m]")
+parser.add_argument("--preempt-distance", type=lambda s: s if s == "dynamic" else float(s), default=120,
+                    help="fixed preemption: request green when a signal is this close [m], or "
+                         "'dynamic' (PD arm, docs/PD-SPEC.md)")
+parser.add_argument("--pd-min", type=float, default=D_MIN, help="PD: smallest distance [m]")
+parser.add_argument("--pd-max", type=float, default=D_MAX, help="PD: largest distance [m]")
+parser.add_argument("--pd-speed-fraction", type=float, default=V_FRACTION,
+                    help="PD: v = max(speed, this * lane speed limit)")
 parser.add_argument("--route-pdf", default="ambulance-route.pdf")
 parser.add_argument("--map-name")
 parser.add_argument(
@@ -116,7 +122,8 @@ OWN_ROUTE = not options.sumo_route
 if options.route_cost == "bubble" and not (PREEMPT and OWN_ROUTE and options.controller == "bubble"):
     parser.error("--route-cost bubble needs --preempt --controller bubble and its own route")
 REPLAN = options.replan_interval
-PREEMPT_DISTANCE = options.preempt_distance  # [m] fixed preemption trigger
+PREEMPT_DISTANCE = options.preempt_distance  # [m] fixed preemption trigger, or "dynamic" (PD)
+PD = PREEMPT_DISTANCE == "dynamic"
 SIGNAL_EVENTS: list[tuple] = []  # (time, tls, controller, event, seconds) -> signals.csv
 # [s] kazna za semafor na kraj od ulica
 TLS_PENALTY = (
@@ -313,6 +320,30 @@ def green_phase(tls, link):
 PREEMPT_PENDING: dict[str, tuple] = {}  # tls -> (until, program, phase): yellow before the green
 PREEMPT_SINCE: dict[str, float] = {}    # tls -> first request on this approach (max presence)
 PREEMPT_STALL = Stall(AMB)
+PD_TRIGGERED: set[str] = set()          # PD: signals whose dynamic distance was reached (latched)
+
+
+def pd_distance(tls, link, dist):
+    """PD: (D, q, v) for the signal ahead. q = halting cars (< 0.1 m/s) on all lanes of the route
+    edges from the ambulance up to this signal's stop line (only cars ahead of it on its own edge);
+    v = max(ambulance speed, fraction * speed limit of its lane)."""
+    lane = traci.vehicle.getLaneID(AMB)
+    v = max(traci.vehicle.getSpeed(AMB), options.pd_speed_fraction * traci.lane.getMaxSpeed(lane))
+    route, i = traci.vehicle.getRoute(AMB), traci.vehicle.getRouteIndex(AMB)
+    stop_edge = traci.trafficlight.getControlledLinks(tls)[link][0][0].rsplit("_", 1)[0]
+    pos = traci.vehicle.getLanePosition(AMB)
+    q = 0
+    for edge in route[i:]:
+        if edge == route[i]:
+            for ln in range(traci.edge.getLaneNumber(edge)):
+                q += sum(1 for veh in traci.lane.getLastStepVehicleIDs(f"{edge}_{ln}")
+                         if veh != AMB and traci.vehicle.getSpeed(veh) < 0.1
+                         and traci.vehicle.getLanePosition(veh) > pos)
+        else:
+            q += traci.edge.getLastStepHaltingNumber(edge)
+        if edge == stop_edge:
+            break
+    return dynamic_distance(v, q, options.pd_min, options.pd_max), q, v
 
 
 def settle_preempt(t):
@@ -332,10 +363,24 @@ def preempt(t):
     upcoming = traci.vehicle.getNextTLS(AMB)
     for tls in set(PREEMPT_SINCE) - {item[0] for item in upcoming}:
         del PREEMPT_SINCE[tls]  # passed: a later approach starts a new count
+    PD_TRIGGERED.intersection_update(item[0] for item in upcoming)
     if PREEMPT_STALL.update(t):
         return
     for tls, link, dist, state in upcoming:
-        if dist > PREEMPT_DISTANCE or tls in PREEMPT_PENDING:
+        if tls in PREEMPT_PENDING:
+            continue
+        if PD:
+            # Re-evaluated every step until it fires; then latched, so it holds like the fixed arm.
+            if tls not in PD_TRIGGERED:
+                if dist > options.pd_max:
+                    continue
+                d, q, v = pd_distance(tls, link, dist)
+                if dist > d:
+                    continue
+                PD_TRIGGERED.add(tls)
+                SIGNAL_EVENTS.extend([(t, tls, "fixed", "pd_D", d), (t, tls, "fixed", "pd_q", q),
+                                      (t, tls, "fixed", "pd_v", v)])
+        elif dist > PREEMPT_DISTANCE:
             continue
         if t - PREEMPT_SINCE.setdefault(tls, t) >= MAX_PRESENCE:
             continue

@@ -70,6 +70,17 @@ def recovery_phase(phase_states: list[str], current: str, waiting: dict[int, flo
     return overlap.index(max(overlap))
 
 
+D_MIN, D_MAX = 100.0, 800.0  # [m] clamp of the dynamic preemption distance (PD arm)
+V_FRACTION = 0.7             # PD: assumed speed = max(current, this * lane speed limit)
+
+
+def dynamic_distance(v: float, halting: int, d_min: float = D_MIN, d_max: float = D_MAX,
+                     margin: float = MARGIN) -> float:
+    """PD trigger distance [m]: ambulance at speed v must have the queue of `halting` cars
+    discharged (yellow + start-up + headway per car) plus a margin by the time it arrives."""
+    return min(d_max, max(d_min, v * (YELLOW + STARTUP + HEADWAY * halting + margin)))
+
+
 def queue_seconds(halting: int) -> float:
     return STARTUP + HEADWAY * halting
 
