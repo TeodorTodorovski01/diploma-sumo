@@ -16,6 +16,9 @@ case $arm in
   # bubble3 = bubble2 + fix letters (docs/BUBBLE3-SPEC.md)
   bubble3_[LSRTEQ]*_live) l=${arm#bubble3_}; a="--preempt --controller bubble3 --bubble3-fixes ${l%_live}";;
   bubble3_[LSRTEQ]*) a="--preempt --controller bubble3 --bubble3-fixes ${arm#bubble3_} --sumo-route";;
+  # bubble3a = learned net in a bubble3 LSRTEQ shell (docs/BUBBLE3A-DESIGN.md)
+  bubble3a)      a="--preempt --controller bubble3a --bubble3a-weights $REPO/centar/bubble3a_weights.npz --sumo-route";;
+  bubble3a_live) a="--preempt --controller bubble3a --bubble3a-weights $REPO/centar/bubble3a_weights.npz";;
   # Second test: same three, ambulance replans its route live every 30 s.
   regular_live) a="--no-preempt";;
   preempt_live) a="--preempt --controller fixed";;

@@ -45,3 +45,6 @@ Siren (bluelight: passes red, cars form a rescue lane) is the baseline in every 
 - Bubble rewritten 2026-12-19 to the literal spec in [BUBBLE-SPEC.md](BUBBLE-SPEC.md) (old latch/queue/blocker rules
   removed). All old `bubble*` / `lNdM` data is from the old rules: redo. `regular` / `pNNN` data stays valid.
 - Blocker for rush hour (2.2x): SUMO 1.28 segfaults with --car-rerouting in ~30% of runs.
+- **bubble3a** (2026-12-20): bubble2a's net rebased onto the bubble3 LSRTEQ shell ([BUBBLE3A-DESIGN.md](BUBBLE3A-DESIGN.md)).
+  Arms `bubble3a`, `bubble3a_live`; weights `centar/bubble3a_weights.npz` (not committed) after `bubble3a_train.py --export`.
+  The old `bubble2a` controller stays on branch `bubble2a` only.

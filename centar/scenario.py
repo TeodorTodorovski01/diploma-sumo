@@ -378,8 +378,10 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--bubble3-fixes", default="",
                         help="bubble3: fix letters, any subset of LSRTEQ (docs/BUBBLE3-SPEC.md)")
+    parser.add_argument("--bubble3a-weights",
+                        help="bubble3a: net weights (.npz, default centar/bubble3a_weights.npz); none = bubble3 LSRTEQ alone")
     parser.add_argument(
-        "--controller", choices=("fixed", "bubble", "legacy", "bubble2", "bubble3"), default="fixed",
+        "--controller", choices=("fixed", "bubble", "legacy", "bubble2", "bubble3", "bubble3a"), default="fixed",
         help="signal priority: fixed (green within 120 m) or bubble (clear the next "
              "3 route junctions and their neighbours early) or legacy (research-based "
              "route preemption); needs priority on",
@@ -733,6 +735,8 @@ def main() -> None:
     ]
     if options.controller == "bubble3":
         command.extend(["--bubble3-fixes", options.bubble3_fixes])
+    if options.bubble3a_weights:
+        command.extend(["--bubble3a-weights", options.bubble3a_weights])
     if options.force_cycle:
         command.append("--force-cycle")
     if options.car_rerouting > 0:
@@ -761,6 +765,10 @@ def main() -> None:
     # (~0.35 GB on Skopje Lite), so more runs fit in RAM. The exit code is the simulation's.
     sys.stdout.flush()
     sys.stderr.flush()
+    # Lets a trainer re-run this exact simulation with another controller without rebuilding demand.
+    (output_dir / "control_cmd.json").write_text(json.dumps(
+        {"cmd": command, "cwd": str(map_dir),
+         "env": {k: v for k, v in child_env.items() if os.environ.get(k) != v}}))
     os.chdir(map_dir)
     os.execve(command[0], command, child_env)
 

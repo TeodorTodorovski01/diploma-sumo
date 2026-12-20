@@ -50,6 +50,10 @@ class Bubble2(DynamicBubble):
         """Hook for subclasses: drop plan entries that may not be held now."""
         return plan
 
+    def early(self, tls: str) -> bool:
+        """Hook for subclasses: take this signal over now, before the just-in-time rule says so."""
+        return False
+
     def step(self, now: float):
         ahead = traci.vehicle.getNextTLS(self.amb)
         stuck = self.is_stuck(now, ahead)
@@ -60,12 +64,12 @@ class Bubble2(DynamicBubble):
         for tls, info in plan.items():
             if info["ring"] == 0 and tls not in self.joined:
                 eta, cars = self.eta_and_queue(route, index, tls)
-                if self.level or eta <= self.need(cars):
+                if self.level or eta <= self.need(cars) or self.early(tls):
                     self.joined.add(tls)
                     self.events.append((now, tls, "bubble", "trigger", eta))
         # A ring junction follows its route junction; while stuck everything joins.
         plan = {t: i for t, i in plan.items()
-                if self.level or self._root(plan, t) in self.joined}
+                if self.level or self._root(plan, t) in self.joined or self.early(t)}
         for tls in list(self.active):
             if tls not in plan:
                 self._leave(tls, now)
