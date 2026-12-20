@@ -14,6 +14,13 @@ case $arm in
   bubble)       a="--preempt --controller bubble --sumo-route";;          # + dynamic bubble (3 signals ahead, 1 neighbour ring)
   bubble2)      a="--preempt --controller bubble2 --sumo-route";;         # bubble with just-in-time take-over (docs/BUBBLE2-SPEC.md)
   legacy_bubble) a="--preempt --controller legacy --sumo-route";;      # prior-art route preemption (docs/LEGACY-BUBBLE-SPEC.md)
+  # Generation 4 (docs/BUBBLE4-SPEC.md). Keep these above the bubble3_ globs: bubble3_LSRT_S would match them.
+  bubble4)      a="--preempt --controller bubble4 --clearance --sumo-route";;
+  p500S)        a="--preempt --controller fixed --preempt-distance 500 --clearance --sumo-route";;
+  bubble3_LSRT_S) a="--preempt --controller bubble3 --bubble3-fixes LSRT --clearance --sumo-route";;
+  bubble4_live) a="--preempt --controller bubble4 --clearance";;
+  p500S_live)   a="--preempt --controller fixed --preempt-distance 500 --clearance";;
+  bubble3_LSRT_S_live) a="--preempt --controller bubble3 --bubble3-fixes LSRT --clearance";;
   # bubble3 = bubble2 + fix letters (docs/BUBBLE3-SPEC.md)
   bubble3_[LSRTEQ]*_live) l=${arm#bubble3_}; a="--preempt --controller bubble3 --bubble3-fixes ${l%_live}";;
   bubble3_[LSRTEQ]*) a="--preempt --controller bubble3 --bubble3-fixes ${arm#bubble3_} --sumo-route";;

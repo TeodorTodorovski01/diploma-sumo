@@ -8,6 +8,8 @@ venv/bin/python -m unittest discover -s tests
 
 7 tests: training checkpoints (`test_training.py`), census demand
 (`test_demand.py`), traffic metrics and heat-map PDF (`test_smart_city.py`).
+`test_bubble4.py`: bubble4 R1-R5 and clearance sequencing (mocks). After a gen-4 run:
+`python3 centar/check_holds.py RUN_DIR` (docs/BUBBLE4-SPEC.md).
 Not covered: `control.py` (edge costs, planning, preemption).
 
 ## Experiment protocol

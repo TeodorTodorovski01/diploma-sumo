@@ -22,6 +22,9 @@ from smart_city import EdgeTrafficMetric, collect_smart_city_metrics
 from legacy_bubble import LegacyBubble
 from bubble2 import Bubble2
 from bubble3 import Bubble3
+from bubble4 import Bubble4
+from clearance import Clearance
+from teleports import TeleportLog
 from bubble import (MAX_PRESENCE, YELLOW, DynamicBubble, Stall, dynamic_distance, predicted_seconds,
                     yellow_state, D_MIN, D_MAX, V_FRACTION)
 
@@ -82,7 +85,7 @@ parser.add_argument(
     help="bluelight turns on SUMO's sublane model so other cars form a rescue lane",
 )
 parser.add_argument(
-    "--controller", choices=("fixed", "bubble", "legacy", "bubble2", "bubble3"), default="fixed",
+    "--controller", choices=("fixed", "bubble", "legacy", "bubble2", "bubble3", "bubble4"), default="fixed",
     help="signal priority: fixed = green within 120 m of the next signal; bubble = "
          "proactively clear the next 3 route junctions and their neighbours",
 )
@@ -92,6 +95,9 @@ parser.add_argument("--bubble-depth", type=int, default=1,
                     help="bubble: neighbour rings around those junctions (default: 1)")
 parser.add_argument("--bubble3-fixes", default="",
                     help="bubble3: letters of the fixes to enable, any subset of LSRTEQ (docs/BUBBLE3-SPEC.md)")
+parser.add_argument("--clearance", action="store_true",
+                    help="safe switching in every preempting arm: min green, yellow, all-red, min hold "
+                         "(docs/BUBBLE4-SPEC.md); default off = the old switching")
 parser.add_argument("--route-cost", choices=("live", "bubble"), default="live",
                     help="own route: live = cars' travel time now; bubble = on roads that end at a "
                          "signal, the time the bubble predicts for the ambulance")
@@ -121,6 +127,9 @@ PREEMPT = options.preempt or not options.no_preempt and not GUI
 OWN_ROUTE = not options.sumo_route
 if options.route_cost == "bubble" and not (PREEMPT and OWN_ROUTE and options.controller == "bubble"):
     parser.error("--route-cost bubble needs --preempt --controller bubble and its own route")
+if options.clearance and not (PREEMPT and options.controller != "legacy"):
+    parser.error("--clearance needs --preempt and a controller other than legacy")
+CLEAR = Clearance() if options.clearance else None
 REPLAN = options.replan_interval
 PREEMPT_DISTANCE = options.preempt_distance  # [m] fixed preemption trigger, or "dynamic" (PD)
 PD = PREEMPT_DISTANCE == "dynamic"
@@ -348,6 +357,8 @@ def pd_distance(tls, link, dist):
 
 def settle_preempt(t):
     """Switch to the requested green once its yellow is over. Called every step."""
+    if CLEAR:
+        return  # CLEAR.tick() does it
     for tls, (until, program, ph) in list(PREEMPT_PENDING.items()):
         if t >= until:
             del PREEMPT_PENDING[tls]
@@ -367,7 +378,7 @@ def preempt(t):
     if PREEMPT_STALL.update(t):
         return
     for tls, link, dist, state in upcoming:
-        if tls in PREEMPT_PENDING:
+        if tls in PREEMPT_PENDING or CLEAR and CLEAR.busy(tls):
             continue
         if PD:
             # Re-evaluated every step until it fires; then latched, so it holds like the fixed arm.
@@ -395,7 +406,15 @@ def preempt(t):
                 # get YELLOW seconds first, so fixed and bubble pay the same switching cost.
                 current = traci.trafficlight.getRedYellowGreenState(tls)
                 yellow = yellow_state(current, active_logic(tls).phases[ph].state)
-                if yellow != current or "y" in current.lower():
+                if CLEAR:  # min green, yellow, all-red first (clearance.py)
+                    program = traci.trafficlight.getProgram(tls)
+
+                    def final(tls=tls, program=program, ph=ph):
+                        traci.trafficlight.setProgram(tls, program)
+                        traci.trafficlight.setPhase(tls, ph)
+                        traci.trafficlight.setPhaseDuration(tls, PREEMPT_GREEN_SECONDS)
+                    CLEAR.request(tls, active_logic(tls).phases[ph].state, final, t, "PREEMPT")
+                elif yellow != current or "y" in current.lower():
                     program = traci.trafficlight.getProgram(tls)
                     traci.trafficlight.setRedYellowGreenState(tls, yellow)
                     PREEMPT_PENDING[tls] = (t + YELLOW, program, ph)
@@ -424,8 +443,13 @@ def run_once():
     elif PREEMPT and options.controller == "bubble3":
         bubble = Bubble3(net, AMB, options.bubble_lookahead, options.bubble_depth, SIGNAL_EVENTS,
                          options.bubble3_fixes)
+    elif PREEMPT and options.controller == "bubble4":
+        bubble = Bubble4(net, AMB, options.bubble_lookahead, options.bubble_depth, SIGNAL_EVENTS)
     elif PREEMPT and options.controller == "legacy":
         bubble = LegacyBubble(net, AMB, events=SIGNAL_EVENTS)
+    if bubble and CLEAR:
+        bubble.clear = CLEAR
+    teleports = TeleportLog(net, AMB) if DATA_DIR else None
     traversed_edges = []
     traffic_metrics: dict[str, EdgeTrafficMetric] = {}
     traffic_sample_count = 0
@@ -438,6 +462,10 @@ def run_once():
         t = traci.simulation.getTime()
         vehicle_ids = traci.vehicle.getIDList()  # one TraCI call per step
         ambulance_present = AMB in vehicle_ids
+        if CLEAR:
+            CLEAR.tick(t)
+        if teleports:
+            teleports.step(t, traci.simulation.getStartingTeleportIDList(), ambulance_present)
         if bubble:
             bubble.settle(t)  # finish yellow-then-release, also after the ambulance has left
         settle_preempt(t)
@@ -535,6 +563,9 @@ def run_once():
         with open(os.path.join(DATA_DIR, "signals.csv"), "w") as f:
             f.write("time,tls,controller,event,seconds\n")
             f.writelines(f"{t:g},{tls},{c},{e},{sec:g}\n" for t, tls, c, e, sec in SIGNAL_EVENTS)
+        teleports.write(os.path.join(DATA_DIR, "teleports.csv"))
+        if CLEAR:
+            CLEAR.write(os.path.join(DATA_DIR, "transitions.csv"))
 
     if traversed_edges:
         if ambulance_trip_seconds is not None:

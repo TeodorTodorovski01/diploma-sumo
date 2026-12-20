@@ -35,13 +35,15 @@ class Stall:
 
     def __init__(self, ambulance_id: str):
         self.amb, self.samples = ambulance_id, []  # [(time, odometer)]
+        self.stalled = False  # result of the last update()
 
     def update(self, now: float) -> bool:
         self.samples.append((now, traci.vehicle.getDistance(self.amb)))
         while len(self.samples) > 1 and self.samples[1][0] <= now - STALL_SECONDS:
             self.samples.pop(0)
         start, odo = self.samples[0]
-        return now - start >= STALL_SECONDS and self.samples[-1][1] - odo < STALL_METERS
+        self.stalled = now - start >= STALL_SECONDS and self.samples[-1][1] - odo < STALL_METERS
+        return self.stalled
 
 
 def yellow_state(current: str, target: str) -> str:
@@ -135,6 +137,8 @@ class DynamicBubble:
         self.touched: set[str] = set()
         self.events = events if events is not None else []  # (time, tls, "bubble", event, seconds)
         self.hold_seconds = 0.0
+        self.clear = None          # clearance.Clearance (--clearance), set by control.py
+        self.skip_rings: set = set()  # signals that may not become rings (bubble4 R2)
 
     # ---------- plan ----------
     def _walk(self, start, forward: bool, blocked: set):
@@ -191,7 +195,7 @@ class DynamicBubble:
                         if edge.getID() in blocked or edge.getID() in back:
                             continue
                         hit = self._walk(edge, forward, blocked)
-                        if hit is None or hit[0] in plan or any(hit[0] == f[0] for f in found):
+                        if hit is None or hit[0] in plan or hit[0] in self.skip_rings or any(hit[0] == f[0] for f in found):
                             continue
                         last = hit[1]
                         other = self._reverse(last)
@@ -240,6 +244,8 @@ class DynamicBubble:
         """Show `state` (or the normal program with `forced` links red); greens that turn red
         pass through YELLOW seconds of yellow."""
         entry, mode = self.active[tls], (state, frozenset(forced or ()))
+        if self.clear:
+            return self._drive_clear(tls, entry, mode, state, forced, now)
         if entry["yellow_until"] is not None:
             if now < entry["yellow_until"]:
                 return
@@ -254,6 +260,10 @@ class DynamicBubble:
                 traci.trafficlight.setRedYellowGreenState(tls, yellow)
                 entry["yellow_until"] = now + YELLOW
                 return
+        self._show(tls, entry, state, forced)
+        entry["mode"] = mode
+
+    def _show(self, tls: str, entry: dict, state: str | None, forced: set | None):
         if state is not None:
             traci.trafficlight.setRedYellowGreenState(tls, state)
         else:  # normal program, with the links toward the parent red in every phase
@@ -265,15 +275,38 @@ class DynamicBubble:
             traci.trafficlight.setProgramLogic(tls, logic)
             traci.trafficlight.setProgram(tls, logic.programID)
             traci.trafficlight.setPhase(tls, recovery_phase([p.state for p in logic.phases], current, {}))
-        entry["mode"] = mode
 
-    def _leave(self, tls: str, now: float):
+    def _drive_clear(self, tls, entry, mode, state, forced, now):
+        """--clearance: the same targets, reached through clearance.Clearance (min green,
+        yellow, all-red, min hold) instead of the plain YELLOW wait."""
+        if self.clear.busy(tls):
+            return
+        current = traci.trafficlight.getRedYellowGreenState(tls)
+        if entry["mode"] == mode and (state is None or current == state):
+            return
+        want = state or "".join("r" if i in forced else c for i, c in enumerate(current))
+
+        def final():
+            self._show(tls, entry, state, forced)
+            entry["mode"] = mode
+        self.clear.request(tls, want, final, now, "TARGET" if state else "PROGRAM")
+
+    def _leave(self, tls: str, now: float, force: bool = False):
         entry = self.active.pop(tls)
         phases = [p.state for p in entry["logic"].phases]
         current = traci.trafficlight.getRedYellowGreenState(tls)
         waiting = {link: traci.lane.getLastStepHaltingNumber(lane)
                    for link, _in, _out, lane in self.tls_links[tls]}
         phase = recovery_phase(phases, current, waiting)
+        if self.clear:  # the signal stays in `releasing` until its sequence is over
+            def final():
+                traci.trafficlight.setProgram(tls, entry["program"])
+                traci.trafficlight.setPhase(tls, phase)
+            self.releasing[tls] = (None, entry["program"], phase)
+            self.clear.request(tls, phases[phase], final, now, "RELEASE", queue=True, force=force)
+            self.hold_seconds += now - entry["since"]
+            self.events.append((now, tls, "bubble", "leave", now - entry["since"]))
+            return
         yellow = yellow_state(current, phases[phase])
         if yellow != current or "y" in current.lower():
             # Greens that the resumed phase cuts get a yellow first; settle() hands the signal back.
@@ -289,7 +322,10 @@ class DynamicBubble:
         """Hand released signals back to their program once their yellow is over.
         Call every step, also after the ambulance has arrived."""
         for tls, (until, program, phase) in list(self.releasing.items()):
-            if now >= until:
+            if self.clear:
+                if not self.clear.busy(tls):
+                    del self.releasing[tls]
+            elif now >= until:
                 del self.releasing[tls]
                 traci.trafficlight.setProgram(tls, program)
                 traci.trafficlight.setPhase(tls, phase)
